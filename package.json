@@ -1,0 +1,50 @@
+{
+  "name": "ww-echo-helper",
+  "version": "0.1.5",
+  "private": true,
+  "description": "Local Wuthering Waves echo scoring and tuning calculator",
+  "author": "WW Echo Helper",
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "start": "npm run build && electron .",
+    "test": "node --test",
+    "package:mac": "npm run build && electron-builder --mac zip",
+    "package:win": "npm run build && electron-builder --win zip --x64"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0",
+    "vite": "8.4.1"
+  },
+  "build": {
+    "appId": "local.wwecho.helper",
+    "productName": "WW Echo Helper",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "desktop/**",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "win": {
+      "signAndEditExecutable": false
+    }
+  }
+}
