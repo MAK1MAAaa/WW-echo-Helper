@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/echo_encyclopedia.dart';
 import '../data/library.dart';
 import '../domain/character_stats.dart';
+import '../domain/loadout_effects.dart';
 import '../domain/scoring.dart';
 import '../domain/weapon_catalog.dart';
 import 'character_fields.dart';
@@ -58,6 +59,7 @@ class CollectionPage extends StatelessWidget {
     required this.encyclopedia,
     required this.characterStats,
     required this.weapons,
+    required this.loadoutEffects,
     required this.library,
     required this.character,
     required this.preset,
@@ -70,6 +72,7 @@ class CollectionPage extends StatelessWidget {
   final EchoEncyclopedia encyclopedia;
   final CharacterStatsCatalog characterStats;
   final WeaponCatalog weapons;
+  final LoadoutEffectsCatalog loadoutEffects;
   final Library library;
   final Character character;
   final ScoringPreset preset;
@@ -119,6 +122,20 @@ class CollectionPage extends StatelessWidget {
     final total = scoreLoadout(preset, equipped, character.attr);
     final usedCost = equipped.fold(0, (sum, echo) => sum + (echo?.cost ?? 0));
     final stats = characterStats.byId[character.id];
+    final effects = loadoutEffects.forLoadout(
+      character,
+      weapon,
+      equipped,
+      encyclopedia,
+    );
+    final echoEffects = {
+      for (final owner in effects)
+        if (owner.source == EffectSource.echo) owner.id: owner,
+    };
+    final setEffects = {
+      for (final owner in effects)
+        if (owner.source == EffectSource.sonata) owner.id: owner,
+    };
     final setNames = {
       for (final echo in library.echoes) echo.id: _setName(echo),
     };
@@ -169,7 +186,9 @@ class CollectionPage extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         CharacterPanelView(
+          key: ValueKey((character.id, preset.file)),
           character: character,
+          effects: effects,
           panel: stats == null
               ? null
               : calculateCharacterPanel(stats, equipped, weapon: weapon),
@@ -212,6 +231,10 @@ class CollectionPage extends StatelessWidget {
                         echo: echo,
                         score: total.entries[index],
                         setName: setNames[echo.id],
+                        effects: [
+                          ?echoEffects[echo.id],
+                          ?setEffects[encyclopedia.setOf(echo)?.id],
+                        ],
                         preset: preset,
                         attr: character.attr,
                       ),

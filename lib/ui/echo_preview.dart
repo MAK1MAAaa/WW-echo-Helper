@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/loadout_effects.dart';
 import '../domain/scoring.dart';
 import 'components.dart';
+import 'loadout_effects.dart';
 
 class EchoSummaryCard extends StatelessWidget {
   const EchoSummaryCard({
@@ -172,6 +174,7 @@ Future<void> showEchoPreview(
   required Echo echo,
   required EchoScore? score,
   required String? setName,
+  required List<LoadoutEffectOwner> effects,
   required ScoringPreset preset,
   required String attr,
 }) => showDialog<void>(
@@ -181,33 +184,43 @@ Future<void> showEchoPreview(
     content: SizedBox(
       width: 370,
       child: SingleChildScrollView(
-        child: Panel(
-          tint: fieldColor,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SectionHeading(
-                echoTitle(echo),
-                trailing: GradeChip('${echo.cost}C'),
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Panel(
+              tint: fieldColor,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('槽位 $slot', style: const TextStyle(color: muted)),
-                  if (setName != null) Text(setName),
-                  if (score != null)
-                    Text(
-                      '${score.score.toStringAsFixed(2)} 分 · ${score.grade}',
-                      style: const TextStyle(color: accent),
-                    ),
+                  SectionHeading(
+                    echoTitle(echo),
+                    trailing: GradeChip('${echo.cost}C'),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('槽位 $slot', style: const TextStyle(color: muted)),
+                      if (setName != null) Text(setName),
+                      if (score != null)
+                        Text(
+                          '${score.score.toStringAsFixed(2)} 分 · ${score.grade}',
+                          style: const TextStyle(color: accent),
+                        ),
+                    ],
+                  ),
+                  const Divider(),
+                  EchoStatDetails(echo: echo, preset: preset, attr: attr),
                 ],
               ),
-              const Divider(),
-              EchoStatDetails(echo: echo, preset: preset, attr: attr),
-            ],
-          ),
+            ),
+            for (final effect in effects)
+              if (effect.effects.isNotEmpty) ...[
+                const SizedBox(height: 9),
+                LoadoutEffectDetails(owner: effect),
+              ],
+          ],
         ),
       ),
     ),

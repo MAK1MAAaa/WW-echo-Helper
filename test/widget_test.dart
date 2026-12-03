@@ -8,6 +8,7 @@ import 'package:ww_echo_helper/data/echo_encyclopedia.dart';
 import 'package:ww_echo_helper/data/library.dart';
 import 'package:ww_echo_helper/data/library_store.dart';
 import 'package:ww_echo_helper/domain/character_stats.dart';
+import 'package:ww_echo_helper/domain/loadout_effects.dart';
 import 'package:ww_echo_helper/domain/scoring.dart';
 import 'package:ww_echo_helper/domain/weapon_catalog.dart';
 import 'package:ww_echo_helper/main.dart';
@@ -1001,6 +1002,164 @@ void main() {
     expect(store.saved.echoes, isEmpty);
     expect(store.saved.loadouts.single.slots, [null, null, null, null, null]);
     expect(store.saved.loadouts.single.weaponId, 'test-sword');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('配装查看四类技能说明并按颜色显示已应用的条件加成', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1024, 768));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final effects = LoadoutEffectsCatalog.fromJson(
+      characterData: {
+        'characters': {
+          '1102': [
+            {
+              'id': 'inherent',
+              'name': '固有技能样例',
+              'description': '固有技能的完整说明。',
+              'bonuses': [
+                {
+                  'stat': '暴击',
+                  'value': 2,
+                  'condition': '状态甲',
+                  'exclusiveGroup': 'mode',
+                },
+                {
+                  'stat': '暴击',
+                  'value': 6,
+                  'condition': '状态乙',
+                  'exclusiveGroup': 'mode',
+                },
+              ],
+            },
+          ],
+        },
+      },
+      weaponData: {
+        'weapons': {
+          'test-sword': [
+            {
+              'id': 'weapon',
+              'name': '武器技能样例',
+              'description': '武器技能的完整说明。',
+              'bonuses': [
+                {'stat': '暴击', 'value': 3},
+              ],
+            },
+          ],
+        },
+      },
+      echoData: {
+        'sets': {
+          'havoc': [
+            {
+              'id': 'sonata',
+              'name': '1件套',
+              'pieces': 1,
+              'description': '合鸣套装的完整说明。',
+              'bonuses': [
+                {'stat': '暴击', 'value': 4},
+              ],
+            },
+          ],
+        },
+        'echoes': {
+          'dreamless': [
+            {
+              'id': 'echo',
+              'name': '声骸技能样例',
+              'description': '首位声骸的完整说明。',
+              'bonuses': [
+                {'stat': '暴击', 'value': 5},
+              ],
+            },
+          ],
+        },
+      },
+    );
+    final library = Library(
+      echoes: const [
+        Echo(
+          id: 'slot-zero',
+          name: '无妄者',
+          cost: 4,
+          primary: '暴击伤害',
+          mainValue: 44,
+          secondaryValue: 150,
+          sub: [],
+        ),
+      ],
+      loadouts: const [
+        Loadout(
+          characterId: 1102,
+          presetFile: 'calc.json',
+          slots: ['slot-zero', null, null, null, null],
+          weaponId: 'test-sword',
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      EchoHelperApp(
+        catalog: catalog,
+        encyclopedia: encyclopedia,
+        characterStats: characterStats,
+        weapons: weapons,
+        loadoutEffects: effects,
+        store: _TestStore(catalog, library),
+        initialLibrary: library,
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextButton, '角色配装'));
+    await tester.pump();
+
+    final boosted = find.byKey(const ValueKey('character-panel-boosted-暴击'));
+    TextSpan boostedText() =>
+        tester.widget<Text>(boosted).textSpan! as TextSpan;
+    String paintedText(TextSpan span) =>
+        span.toPlainText(includeSemanticsLabels: false);
+    expect(paintedText(boostedText()), '(37% · +3% +4% +5%)');
+    final button = find.byKey(const ValueKey('loadout-effects'));
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('固有技能的完整说明。'), findsOneWidget);
+    final modeA = find.widgetWithText(CheckboxListTile, '状态甲');
+    final modeB = find.widgetWithText(CheckboxListTile, '状态乙');
+    expect(tester.widget<CheckboxListTile>(modeA).value, isFalse);
+    await tester.tap(modeA);
+    await tester.pump();
+    await tester.tap(modeB);
+    await tester.pump();
+    expect(tester.widget<CheckboxListTile>(modeA).value, isFalse);
+    expect(tester.widget<CheckboxListTile>(modeB).value, isTrue);
+
+    for (final (tab, description) in [
+      ('weapon', '武器技能的完整说明。'),
+      ('sonata', '合鸣套装的完整说明。'),
+      ('echo', '首位声骸的完整说明。'),
+    ]) {
+      await tester.tap(find.byKey(ValueKey('loadout-effects-tab-$tab')));
+      await tester.pumpAndSettle();
+      expect(find.text(description), findsOneWidget);
+    }
+    await tester.tap(find.widgetWithText(FilledButton, '应用条件加成'));
+    await tester.pumpAndSettle();
+    final span = boostedText();
+    expect(paintedText(span), '(43% · +6% +3% +4% +5%)');
+    final colored = span.children!.whereType<TextSpan>().where(
+      (child) => child.style?.color != null,
+    );
+    expect(colored.map((child) => child.style!.color).toSet(), hasLength(4));
+    expect(colored.map((child) => child.semanticsLabel?.trim()), [
+      '固有技能 +6%',
+      '武器技能 +3%',
+      '合鸣套装 +4%',
+      '声骸技能 +5%',
+    ]);
+
+    await tester.tap(find.byKey(const ValueKey('preview-echo-slot-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('首位声骸的完整说明。'), findsOneWidget);
+    expect(find.text('合鸣套装的完整说明。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

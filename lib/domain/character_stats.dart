@@ -1,11 +1,13 @@
+import 'loadout_effects.dart';
 import 'scoring.dart';
 import 'weapon_catalog.dart';
 
 class CharacterStats {
-  CharacterStats._(this.base, this.nodes);
+  CharacterStats._(this.base, this.nodes, this.includedInherent);
 
   final Map<String, double> base;
   final Map<String, double> nodes;
+  final Map<String, double> includedInherent;
 }
 
 class CharacterStatsCatalog {
@@ -17,6 +19,10 @@ class CharacterStatsCatalog {
       throw const FormatException('角色属性数据格式无效');
     }
 
+    final source = raw['source'];
+    final included = source is Map<String, Object?>
+        ? source['inherentBonuses']
+        : null;
     final characters = <int, CharacterStats>{};
     final records = raw['characters'] as Map<String, Object?>;
     for (final entry in records.entries) {
@@ -36,6 +42,9 @@ class CharacterStatsCatalog {
       characters[id] = CharacterStats._(
         base,
         _statMap(record['nodes'], '角色 $id 技能节点'),
+        included is Map<String, Object?> && included.containsKey(entry.key)
+            ? _statMap(included[entry.key], '角色 $id 已计入的固有技能')
+            : const {},
       );
     }
     return CharacterStatsCatalog._(Map.unmodifiable(characters));
@@ -51,13 +60,24 @@ class CharacterPanel {
     required this.nodes,
     required this.echoes,
     required this.total,
-  });
+    required this.includedInherent,
+    required Map<String, double> scalingBase,
+  }) : _scalingBase = scalingBase;
 
   final Map<String, double> base;
   final Map<String, double> weapon;
   final Map<String, double> nodes;
   final Map<String, double> echoes;
   final Map<String, double> total;
+  final Map<String, double> includedInherent;
+  final Map<String, double> _scalingBase;
+}
+
+class CharacterBonusPreview {
+  const CharacterBonusPreview._(this.total, this.byStat);
+
+  final Map<String, double> total;
+  final Map<String, Map<EffectSource, double>> byStat;
 }
 
 const _requiredBaseStats = {'生命', '攻击', '防御', '暴击', '暴击伤害', '共鸣效率'};
@@ -122,12 +142,15 @@ CharacterPanel calculateCharacterPanel(
           (stats.nodes[stat] ?? 0) +
           (echoes[stat] ?? 0),
   };
+  final scalingBase = {
+    for (final stat in _scalingStats.keys)
+      stat: stats.base[stat]! + (stat == '攻击' ? weapon?.attack ?? 0 : 0),
+  };
   // 武器基础攻击与角色基础攻击一起乘攻击百分比，固定词条随后相加。
   for (final entry in _scalingStats.entries) {
-    final base =
-        stats.base[entry.key]! + (entry.key == '攻击' ? weapon?.attack ?? 0 : 0);
     total[entry.key] =
-        total[entry.key]! + base * (total[entry.value] ?? 0) / 100;
+        total[entry.key]! +
+        scalingBase[entry.key]! * (total[entry.value] ?? 0) / 100;
   }
 
   return CharacterPanel._(
@@ -136,5 +159,66 @@ CharacterPanel calculateCharacterPanel(
     nodes: stats.nodes,
     echoes: Map.unmodifiable(echoes),
     total: Map.unmodifiable(total),
+    includedInherent: stats.includedInherent,
+    scalingBase: scalingBase,
   );
 }
+
+CharacterBonusPreview calculateCharacterBonuses(
+  CharacterPanel panel,
+  String element,
+  Iterable<LoadoutEffectOwner> owners,
+  Set<EffectTrigger> selected,
+) {
+  final bySource = <EffectSource, Map<String, double>>{};
+  final conditionalInherent = <String, double>{};
+  for (final owner in owners) {
+    for (final effect in owner.effects.where(owner.applies)) {
+      for (final bonus in owner.bonuses(effect)) {
+        final conditional = bonus.condition != null;
+        if (conditional && !selected.contains(owner.trigger(effect, bonus)))
+          continue;
+        final stat = bonus.stat == '全属性伤害加成' && element.isNotEmpty
+            ? '${element}伤害加成'
+            : bonus.stat;
+        final values = owner.source == EffectSource.inherent && conditional
+            ? conditionalInherent
+            : bySource.putIfAbsent(owner.source, () => {});
+        _add(values, stat, bonus.value);
+      }
+    }
+  }
+
+  final inherent = bySource.putIfAbsent(EffectSource.inherent, () => {});
+  for (final entry in panel.includedInherent.entries) {
+    // 旧面板已含这批常驻值，仅去除重复录入的同向常驻增益。
+    final value = inherent[entry.key] ?? 0;
+    if (value.sign == entry.value.sign && value != 0) {
+      final overlap = value.abs() < entry.value.abs() ? value : entry.value;
+      _add(inherent, entry.key, -overlap);
+    }
+  }
+  for (final entry in conditionalInherent.entries) {
+    _add(inherent, entry.key, entry.value);
+  }
+
+  final byStat = <String, Map<EffectSource, double>>{};
+  final total = Map<String, double>.of(panel.total);
+  for (final MapEntry(key: source, value: values) in bySource.entries) {
+    for (final MapEntry(key: stat, value: percentStat)
+        in _scalingStats.entries) {
+      final value = values[percentStat] ?? 0;
+      if (value != 0)
+        _add(values, stat, panel._scalingBase[stat]! * value / 100);
+    }
+    for (final entry in values.entries) {
+      if (entry.value.abs() < 1e-9) continue;
+      (byStat[entry.key] ??= {})[source] = entry.value;
+      _add(total, entry.key, entry.value);
+    }
+  }
+  return CharacterBonusPreview._(total, byStat);
+}
+
+void _add(Map<String, double> values, String stat, double value) =>
+    values.update(stat, (current) => current + value, ifAbsent: () => value);
