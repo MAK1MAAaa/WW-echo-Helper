@@ -26,3 +26,6 @@ flutter:
     - data/echo_catalog.json
     - data/character_stats.json
     - data/weapon_catalog.json
+    - data/loadout_character_effects.json
+    - data/loadout_weapon_effects.json
+    - data/loadout_echo_effects.json

@@ -10,6 +10,7 @@ import 'data/echo_encyclopedia.dart';
 import 'data/library.dart';
 import 'data/library_store.dart';
 import 'domain/character_stats.dart';
+import 'domain/loadout_effects.dart';
 import 'domain/resource_preference.dart';
 import 'domain/scoring.dart';
 import 'domain/weapon_catalog.dart';
@@ -25,6 +26,7 @@ Future<void> main() async {
   final EchoEncyclopedia encyclopedia;
   final CharacterStatsCatalog characterStats;
   final WeaponCatalog weapons;
+  final LoadoutEffectsCatalog loadoutEffects;
   try {
     final source = await rootBundle.loadString(
       'data/loping151_builtin_weights.json',
@@ -38,6 +40,16 @@ Future<void> main() async {
     );
     weapons = WeaponCatalog.fromJson(
       jsonDecode(await rootBundle.loadString('data/weapon_catalog.json')),
+    );
+    final effects = await Future.wait([
+      rootBundle.loadString('data/loadout_character_effects.json'),
+      rootBundle.loadString('data/loadout_weapon_effects.json'),
+      rootBundle.loadString('data/loadout_echo_effects.json'),
+    ]);
+    loadoutEffects = LoadoutEffectsCatalog.fromJson(
+      characterData: jsonDecode(effects[0]),
+      weaponData: jsonDecode(effects[1]),
+      echoData: jsonDecode(effects[2]),
     );
   } catch (error) {
     runApp(
@@ -63,6 +75,7 @@ Future<void> main() async {
       encyclopedia: encyclopedia,
       characterStats: characterStats,
       weapons: weapons,
+      loadoutEffects: loadoutEffects,
       store: store,
       initialLibrary: library,
       loadError: loadError,
@@ -77,6 +90,7 @@ class EchoHelperApp extends StatelessWidget {
     required this.encyclopedia,
     required this.characterStats,
     required this.weapons,
+    this.loadoutEffects = const LoadoutEffectsCatalog.empty(),
     required this.store,
     required this.initialLibrary,
     this.loadError,
@@ -86,6 +100,7 @@ class EchoHelperApp extends StatelessWidget {
   final EchoEncyclopedia encyclopedia;
   final CharacterStatsCatalog characterStats;
   final WeaponCatalog weapons;
+  final LoadoutEffectsCatalog loadoutEffects;
   final LibraryStore store;
   final Library initialLibrary;
   final String? loadError;
@@ -100,6 +115,7 @@ class EchoHelperApp extends StatelessWidget {
       encyclopedia: encyclopedia,
       characterStats: characterStats,
       weapons: weapons,
+      loadoutEffects: loadoutEffects,
       store: store,
       initialLibrary: initialLibrary,
       loadError: loadError,
@@ -113,6 +129,7 @@ class _Home extends StatefulWidget {
     required this.encyclopedia,
     required this.characterStats,
     required this.weapons,
+    required this.loadoutEffects,
     required this.store,
     required this.initialLibrary,
     required this.loadError,
@@ -122,6 +139,7 @@ class _Home extends StatefulWidget {
   final EchoEncyclopedia encyclopedia;
   final CharacterStatsCatalog characterStats;
   final WeaponCatalog weapons;
+  final LoadoutEffectsCatalog loadoutEffects;
   final LibraryStore store;
   final Library initialLibrary;
   final String? loadError;
@@ -507,6 +525,7 @@ class _HomeState extends State<_Home> {
                     encyclopedia: widget.encyclopedia,
                     characterStats: widget.characterStats,
                     weapons: widget.weapons,
+                    loadoutEffects: widget.loadoutEffects,
                     library: _library,
                     character: _loadoutCharacter,
                     preset: _loadoutPreset,

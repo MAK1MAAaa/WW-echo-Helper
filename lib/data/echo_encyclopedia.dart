@@ -96,11 +96,25 @@ class EchoEncyclopedia {
   final List<EchoSpecies> echoes;
   final Map<(String, int), EchoSpecies?> _echoesByNameAndCost;
 
-  String? defaultSetName(Echo echo) {
+  EchoSpecies? speciesOf(Echo echo) {
     final species = echo.catalogId == null
         ? _echoesByNameAndCost[(echo.name.trim(), echo.cost)]
         : echoesById[echo.catalogId];
-    if (species == null || species.cost != echo.cost) return null;
-    return sets[species.setIds.singleOrNull]?.name;
+    return species?.cost == echo.cost ? species : null;
+  }
+
+  String? defaultSetName(Echo echo) =>
+      sets[speciesOf(echo)?.setIds.singleOrNull]?.name;
+
+  SonataSet? setOf(Echo echo) {
+    final species = speciesOf(echo);
+    if (echo.setId == null && echo.setName == null) {
+      return sets[species?.setIds.singleOrNull];
+    }
+    final set = echo.setId != null
+        ? sets[echo.setId]
+        : sets.values.where((set) => set.name == echo.setName).singleOrNull;
+    if (species != null && !species.setIds.contains(set?.id)) return null;
+    return set;
   }
 }

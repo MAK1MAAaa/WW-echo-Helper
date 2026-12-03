@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/character_stats.dart';
+import '../domain/loadout_effects.dart';
 import '../domain/scoring.dart';
 import 'components.dart';
+import 'loadout_effects.dart';
 
 const _summaryStats = ['生命', '攻击', '防御', '共鸣效率', '暴击', '暴击伤害'];
 const _damageStats = ['治疗效果加成', '普攻伤害加成', '重击伤害加成', '共鸣技能伤害加成', '共鸣解放伤害加成'];
@@ -19,19 +21,68 @@ const _detailOrder = [
   '共鸣效率',
 ];
 
-class CharacterPanelView extends StatelessWidget {
+class CharacterPanelView extends StatefulWidget {
   const CharacterPanelView({
     super.key,
     required this.character,
     required this.panel,
+    required this.effects,
   });
 
   final Character character;
   final CharacterPanel? panel;
+  final List<LoadoutEffectOwner> effects;
+
+  @override
+  State<CharacterPanelView> createState() => _CharacterPanelViewState();
+}
+
+class _CharacterPanelViewState extends State<CharacterPanelView> {
+  Set<EffectTrigger> _selected = {};
+
+  @override
+  void didUpdateWidget(CharacterPanelView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final available = {for (final owner in widget.effects) ...owner.triggers};
+    _selected.retainAll(available);
+  }
+
+  Future<void> _openEffects() async {
+    final selected = await showLoadoutEffects(
+      context,
+      characterName: widget.character.name,
+      owners: widget.effects,
+      selected: _selected,
+    );
+    if (!mounted || selected == null) return;
+    final available = {for (final owner in widget.effects) ...owner.triggers};
+    setState(() => _selected = selected.intersection(available));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final stats = panel;
+    final character = widget.character;
+    final stats = widget.panel;
+    final preview = stats == null
+        ? null
+        : calculateCharacterBonuses(
+            stats,
+            character.attr,
+            widget.effects,
+            _selected,
+          );
+    final displayStats = {
+      ..._summaryStats,
+      if (character.attr.isNotEmpty) '${character.attr}伤害加成',
+      ..._damageStats,
+      if (preview != null)
+        for (final stat in preview.byStat.keys)
+          if (!stat.endsWith('%')) stat,
+    };
+    final sources = {
+      if (preview != null)
+        for (final amounts in preview.byStat.values) ...amounts.keys,
+    };
     return Panel(
       key: const ValueKey('character-panel'),
       child: Column(
@@ -39,24 +90,29 @@ class CharacterPanelView extends StatelessWidget {
         children: [
           SectionHeading(
             '角色面板',
-            trailing: stats == null
-                ? null
-                : OutlinedButton(
+            trailing: Wrap(
+              spacing: 5,
+              children: [
+                OutlinedButton(
+                  key: const ValueKey('loadout-effects'),
+                  onPressed: _openEffects,
+                  child: const Text('技能与套装'),
+                ),
+                if (stats != null)
+                  OutlinedButton(
                     key: const ValueKey('character-panel-details'),
-                    onPressed: () => _showDetails(context, stats),
+                    onPressed: () => _showDetails(context, stats, preview!),
                     child: const Text('属性明细'),
                   ),
+              ],
+            ),
           ),
           Text('${character.name} · ${character.attr} · Lv.90 · 满技能'),
           const SizedBox(height: 8),
           if (stats == null)
             const Text('暂无该角色的属性数据', style: TextStyle(color: muted))
           else
-            for (final (index, stat) in [
-              ..._summaryStats,
-              if (character.attr.isNotEmpty) '${character.attr}伤害加成',
-              ..._damageStats,
-            ].indexed)
+            for (final (index, stat) in displayStats.indexed)
               Container(
                 color: index.isEven ? fieldColor : null,
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
@@ -69,31 +125,66 @@ class CharacterPanelView extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      _valueText(stat, stats.total[stat] ?? 0),
-                      key: ValueKey('character-panel-total-$stat'),
-                      style: TextStyle(
-                        color: stat == '暴击' || stat == '暴击伤害'
-                            ? accent
-                            : lightText,
-                        fontWeight: FontWeight.w700,
+                    Flexible(
+                      flex: 2,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        runAlignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 3,
+                        children: [
+                          Text(
+                            _valueText(stat, stats.total[stat] ?? 0),
+                            key: ValueKey('character-panel-total-$stat'),
+                            style: TextStyle(
+                              color: stat == '暴击' || stat == '暴击伤害'
+                                  ? accent
+                                  : lightText,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (preview!.byStat[stat] case final amounts?)
+                            _BonusValue(stat, preview.total[stat]!, amounts),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
+          if (sources.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 10,
+              runSpacing: 3,
+              children: [
+                for (final source in EffectSource.values)
+                  if (sources.contains(source))
+                    Text(
+                      source.label,
+                      style: TextStyle(color: source.color, fontSize: 11),
+                    ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
-  void _showDetails(BuildContext context, CharacterPanel stats) {
+  void _showDetails(
+    BuildContext context,
+    CharacterPanel stats,
+    CharacterBonusPreview preview,
+  ) {
+    final character = widget.character;
+    final hasBonuses = preview.byStat.isNotEmpty;
     final sources = [
       stats.base,
       stats.weapon,
       stats.nodes,
       stats.echoes,
       stats.total,
+      if (hasBonuses) preview.total,
     ];
     final populated = {
       for (final source in sources)
@@ -111,40 +202,74 @@ class CharacterPanelView extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: Text('${character.name} · 属性明细'),
         content: SizedBox(
-          width: 660,
+          width: hasBonuses ? 740 : 660,
           child: SingleChildScrollView(
-            child: Table(
-              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-              columnWidths: const {0: FlexColumnWidth(1.65)},
-              border: const TableBorder(
-                horizontalInside: BorderSide(color: lineColor),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                TableRow(
+                Table(
+                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                  columnWidths: const {0: FlexColumnWidth(1.65)},
+                  border: const TableBorder(
+                    horizontalInside: BorderSide(color: lineColor),
+                  ),
                   children: [
-                    for (final (index, heading) in [
-                      '属性',
-                      '90级基础',
-                      '武器',
-                      '常驻技能',
-                      '声骸',
-                      '合计',
-                    ].indexed)
-                      _tableCell(heading, index, color: muted),
+                    TableRow(
+                      children: [
+                        for (final (index, heading) in [
+                          '属性',
+                          '90级基础',
+                          '武器',
+                          '常驻技能',
+                          '声骸',
+                          '原面板',
+                          if (hasBonuses) '加成后',
+                        ].indexed)
+                          _tableCell(heading, index, color: muted),
+                      ],
+                    ),
+                    for (final stat in ordered)
+                      TableRow(
+                        children: [
+                          _tableCell(_statLabel(stat), 0),
+                          for (final (index, source) in sources.indexed)
+                            if (preview.byStat[stat] case final amounts?
+                                when hasBonuses && index == sources.length - 1)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 6,
+                                ),
+                                child: _BonusValue(
+                                  stat,
+                                  source[stat]!,
+                                  amounts,
+                                ),
+                              )
+                            else
+                              _tableCell(
+                                _valueText(stat, source[stat]),
+                                index + 1,
+                                color: index == sources.length - 1
+                                    ? accent
+                                    : null,
+                              ),
+                        ],
+                      ),
                   ],
                 ),
-                for (final stat in ordered)
-                  TableRow(
-                    children: [
-                      _tableCell(_statLabel(stat), 0),
-                      for (final (index, source) in sources.indexed)
-                        _tableCell(
-                          _valueText(stat, source[stat]),
-                          index + 1,
-                          color: index == sources.length - 1 ? accent : null,
-                        ),
-                    ],
+                if (stats.includedInherent.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    [
+                      '原面板已含固有技能',
+                      for (final entry in stats.includedInherent.entries)
+                        '${_statLabel(entry.key)} ${_signedStat(entry.key, entry.value)}',
+                    ].join(' · '),
+                    style: TextStyle(color: EffectSource.inherent.color),
                   ),
+                ],
               ],
             ),
           ),
@@ -159,6 +284,48 @@ class CharacterPanelView extends StatelessWidget {
     );
   }
 }
+
+class _BonusValue extends StatelessWidget {
+  const _BonusValue(this.stat, this.value, this.amounts);
+
+  final String stat;
+  final double value;
+  final Map<EffectSource, double> amounts;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: [
+      '加成后 ${_valueText(stat, value)}',
+      for (final source in EffectSource.values)
+        if (amounts[source] case final amount?)
+          '${source.label} ${_signedStat(stat, amount)}',
+    ].join('\n'),
+    child: Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '(${_valueText(stat, value)} ·',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          for (final source in EffectSource.values)
+            if (amounts[source] case final amount?)
+              TextSpan(
+                text: ' ${_signedStat(stat, amount)}',
+                semanticsLabel: ' ${source.label} ${_signedStat(stat, amount)}',
+                style: TextStyle(color: source.color),
+              ),
+          const TextSpan(text: ')'),
+        ],
+      ),
+      key: ValueKey('character-panel-boosted-$stat'),
+      textAlign: TextAlign.right,
+      style: const TextStyle(fontSize: 11, color: lightText),
+    ),
+  );
+}
+
+String _signedStat(String stat, double value) =>
+    '${value >= 0 ? '+' : ''}${_valueText(stat, value)}';
 
 Widget _tableCell(String text, int column, {Color? color}) => Padding(
   padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
