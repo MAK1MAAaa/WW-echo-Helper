@@ -1,0 +1,121 @@
+name: Flutter desktop ZIPs
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            architecture: arm64
+            target: macos-arm64
+          - runner: windows-2022
+            architecture: x64
+            target: windows-x64
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          architecture: ${{ matrix.architecture }}
+          cache: true
+
+      - name: Resolve package filename
+        id: filename
+        shell: bash
+        env:
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: |
+          version=$(awk '/^version:/ {split($2, parts, "+"); print parts[1]; exit}' pubspec.yaml)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo 'Could not read the client version from pubspec.yaml' >&2
+            exit 1
+          fi
+          echo "zip=WW-Echo-Helper-$version-$PACKAGE_TARGET.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Analyze and test
+        shell: bash
+        run: |
+          flutter pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze --no-pub
+          flutter test --no-pub
+
+      - name: Build and zip macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          PACKAGE_ZIP: ${{ steps.filename.outputs.zip }}
+        run: |
+          test "$(uname -m)" = arm64
+          flutter config --enable-macos-arm64-only
+          flutter build macos --release --no-pub
+          app_name=ww_echo_helper.app
+          app="build/macos/Build/Products/Release/$app_name"
+          test "$(lipo -archs "$app/Contents/MacOS/ww_echo_helper")" = arm64
+          test -f "$app/Contents/Frameworks/App.framework/Resources/flutter_assets/data/loping151_builtin_weights.json"
+          mkdir -p packages
+          ditto -c -k --sequesterRsrc --keepParent "$app" "packages/$PACKAGE_ZIP"
+          unzip -tq "packages/$PACKAGE_ZIP"
+          unzip -Z1 "packages/$PACKAGE_ZIP" "$app_name/Contents/MacOS/ww_echo_helper"
+
+      - name: Build and zip Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PACKAGE_ZIP: ${{ steps.filename.outputs.zip }}
+        run: |
+          flutter build windows --release --no-pub
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter Windows build failed' }
+          $bundle = 'build/windows/x64/runner/Release'
+          $executable = Join-Path $bundle 'ww_echo_helper.exe'
+          $binary = [System.IO.File]::ReadAllBytes((Resolve-Path $executable))
+          $pe = [System.BitConverter]::ToInt32($binary, 0x3c)
+          if ([System.BitConverter]::ToUInt32($binary, $pe) -ne 0x00004550 -or
+              [System.BitConverter]::ToUInt16($binary, ($pe + 4)) -ne 0x8664) {
+            throw 'The Windows executable is not a PE x64 binary'
+          }
+          New-Item -ItemType Directory -Path packages
+          $zip = Join-Path 'packages' $env:PACKAGE_ZIP
+          Compress-Archive -Path (Join-Path $bundle '*') -DestinationPath $zip
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
+          try {
+            $entries = $archive.Entries.FullName.Replace('\', '/')
+            $required = @(
+              'ww_echo_helper.exe'
+              'flutter_windows.dll'
+              'file_selector_windows_plugin.dll'
+              'data/app.so'
+              'data/icudtl.dat'
+              'data/flutter_assets/data/loping151_builtin_weights.json'
+            )
+            foreach ($entry in $required) {
+              if ($entry -notin $entries) { throw "Missing ZIP entry: $entry" }
+            }
+          } finally {
+            $archive.Dispose()
+          }
+
+      - name: Upload ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: packages/${{ steps.filename.outputs.zip }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
