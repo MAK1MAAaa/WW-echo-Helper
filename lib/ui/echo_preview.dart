@@ -12,6 +12,7 @@ class EchoSummaryCard extends StatelessWidget {
     required this.score,
     required this.preset,
     required this.attr,
+    this.setNameOverride,
     this.onEdit,
     this.onSelect,
     this.scoreLabel,
@@ -22,6 +23,7 @@ class EchoSummaryCard extends StatelessWidget {
   final EchoScore score;
   final ScoringPreset preset;
   final String attr;
+  final String? setNameOverride;
   final VoidCallback? onEdit;
   final VoidCallback? onSelect;
   final String? scoreLabel;
@@ -55,56 +57,80 @@ class EchoSummaryCard extends StatelessWidget {
         mainStatWeight(preset, echo.cost, echo.primary, attr: attr) > 0;
     final details = EchoStatDetails(echo: echo, preset: preset, attr: attr);
     final shape = RoundedRectangleBorder(
-      side: BorderSide(color: selected ? accent : lineColor),
-      borderRadius: BorderRadius.circular(8),
+      side: BorderSide(color: selected ? accent : lineStrong),
+      borderRadius: BorderRadius.circular(10),
     );
     final edit = onEdit;
     final rating = Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 5,
-      runSpacing: 3,
+      spacing: 6,
+      runSpacing: 4,
       children: [
-        Text(
-          scoreLabel == null ? scoreText : '$scoreLabel $scoreText',
-          style: const TextStyle(color: accent, fontWeight: FontWeight.w700),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              scoreLabel == null ? scoreText : '$scoreLabel $scoreText',
+              style: const TextStyle(
+                color: accent,
+                fontWeight: FontWeight.w700,
+                fontFeatures: tabularFigures,
+              ),
+            ),
+            const SizedBox(width: 6),
+            GradeChip(score.grade),
+          ],
         ),
-        GradeChip(score.grade),
         if (edit != null)
           OutlinedButton(onPressed: edit, child: const Text('编辑')),
       ],
     );
     return Tooltip(
+      textStyle: const TextStyle(color: lightText, fontSize: 12, height: 1.4),
       richMessage: WidgetSpan(
-        child: SizedBox(
-          width: 232,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                echoTitle(echo),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 6),
-              details,
-            ],
+        child: DefaultTextStyle(
+          style: const TextStyle(color: lightText, fontSize: 12, height: 1.4),
+          child: SizedBox(
+            width: 232,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  echoTitle(echo),
+                  style: const TextStyle(
+                    color: lightText,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                details,
+              ],
+            ),
           ),
         ),
       ),
       waitDuration: const Duration(milliseconds: 300),
       margin: const EdgeInsets.all(8),
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(11),
       verticalOffset: 18,
       decoration: BoxDecoration(
-        color: panelColor,
-        border: Border.all(color: lineColor),
-        borderRadius: BorderRadius.circular(8),
+        color: panelElevated,
+        border: Border.all(color: lineStrong),
+        borderRadius: BorderRadius.circular(9),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.55),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       excludeFromSemantics: true,
       ignorePointer: true,
       child: Material(
-        color: selected ? const Color(0xff203832) : fieldColor,
+        color: selected ? accentSoftBg : panelElevated,
         shape: shape,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -114,7 +140,7 @@ class EchoSummaryCard extends StatelessWidget {
               customBorder: shape,
               onTap: onSelect ?? () => _showDetails(context),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(9, 8, 9, edit == null ? 6 : 3),
+                padding: EdgeInsets.fromLTRB(10, 9, 10, edit == null ? 8 : 5),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
@@ -125,7 +151,10 @@ class EchoSummaryCard extends StatelessWidget {
                           child: Text(
                             echoTitle(echo),
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            style: const TextStyle(
+                              color: lightText,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 5),
@@ -136,12 +165,15 @@ class EchoSummaryCard extends StatelessWidget {
                     Text.rich(
                       TextSpan(
                         children: [
-                          if (echo.setName case final set?)
+                          if ((setNameOverride ?? echo.setName) case final set?)
                             TextSpan(text: '$set · '),
                           TextSpan(
                             text: statTitle(echo.primary),
                             style: primaryMatches
-                                ? const TextStyle(color: accent)
+                                ? const TextStyle(
+                                    color: accent,
+                                    fontWeight: FontWeight.w600,
+                                  )
                                 : null,
                           ),
                         ],
@@ -150,14 +182,19 @@ class EchoSummaryCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 11, color: muted),
                     ),
-                    if (edit == null) ...[const SizedBox(height: 5), rating],
+                    if (edit == null) ...[const SizedBox(height: 6), rating],
                   ],
                 ),
               ),
             ),
             if (edit != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(9, 0, 9, 6),
+              Container(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: lineColor.withValues(alpha: 0.7)),
+                  ),
+                ),
                 child: rating,
               ),
           ],
@@ -317,7 +354,10 @@ class _StatList extends StatelessWidget {
             ),
           ),
           SizedBox(width: compact ? 4 : 7),
-          Text(statText(stat), style: style),
+          Text(
+            statText(stat),
+            style: style.copyWith(fontFeatures: tabularFigures),
+          ),
         ],
       ),
     );

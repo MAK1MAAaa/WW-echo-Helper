@@ -10,6 +10,9 @@ class EchoInventoryView extends StatefulWidget {
     required this.echoes,
     required this.character,
     required this.preset,
+    this.setNames,
+    this.initialDescending = false,
+    this.heading,
     this.onEdit,
     this.onSelect,
     this.selectedId,
@@ -19,6 +22,9 @@ class EchoInventoryView extends StatefulWidget {
   final List<Echo> echoes;
   final Character character;
   final ScoringPreset preset;
+  final Map<String, String?>? setNames;
+  final bool initialDescending;
+  final String? heading;
   final ValueChanged<Echo>? onEdit;
   final ValueChanged<Echo>? onSelect;
   final String? selectedId;
@@ -33,7 +39,7 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
   String _set = '';
   int _cost = 0;
   String _main = '';
-  bool _descending = false;
+  late bool _descending;
   late Map<String, String> _setNamesById;
   late Map<String, String> _setChoices;
   late Map<int, String> _costChoices;
@@ -42,13 +48,17 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
   @override
   void initState() {
     super.initState();
+    _descending = widget.initialDescending;
     _refreshChoices();
   }
 
   @override
   void didUpdateWidget(EchoInventoryView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.echoes != widget.echoes) _refreshChoices();
+    if (oldWidget.echoes != widget.echoes ||
+        oldWidget.setNames != widget.setNames) {
+      _refreshChoices();
+    }
   }
 
   @override
@@ -58,7 +68,8 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
   }
 
   String _setKey(Echo echo) {
-    final name = _setNamesById[echo.setId] ?? echo.setName;
+    final name =
+        widget.setNames?[echo.id] ?? _setNamesById[echo.setId] ?? echo.setName;
     if (name != null) return 'name:$name';
     if (echo.setId case final id?) return 'id:$id';
     return 'unset';
@@ -75,7 +86,11 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
       '': '全部套装',
       for (final echo in echoes)
         _setKey(echo):
-            _setNamesById[echo.setId] ?? echo.setName ?? echo.setId ?? '未选套装',
+            widget.setNames?[echo.id] ??
+            _setNamesById[echo.setId] ??
+            echo.setName ??
+            echo.setId ??
+            '未选套装',
     };
     final knownCosts = echoes.map((echo) => echo.cost).toSet();
     _costChoices = {
@@ -132,76 +147,87 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeading('已存声骸 · $count', trailing: widget.trailing),
+        SectionHeading(
+          '${widget.heading ?? '已存声骸'} · $count',
+          trailing: widget.trailing,
+        ),
         if (echoes.isEmpty)
           const _InventoryEmpty('声骸仓库为空')
         else ...[
-          GridFields([
-            FieldLabel(
-              '名称',
-              TextField(
-                key: const ValueKey('warehouse-search'),
-                controller: _search,
-                onChanged: (_) => setState(() {}),
-                style: const TextStyle(fontSize: 12),
-                decoration: const InputDecoration(
-                  hintText: '搜索声骸名称',
-                  prefixIcon: Icon(Icons.search, size: 16),
-                  prefixIconConstraints: BoxConstraints(minWidth: 30),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: fieldColor,
+              border: Border.all(color: lineColor),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: GridFields([
+              FieldLabel(
+                '名称',
+                TextField(
+                  key: const ValueKey('warehouse-search'),
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  style: const TextStyle(fontSize: 12),
+                  decoration: const InputDecoration(
+                    hintText: '搜索声骸名称',
+                    prefixIcon: Icon(Icons.search, size: 16),
+                    prefixIconConstraints: BoxConstraints(minWidth: 30),
+                  ),
                 ),
               ),
-            ),
-            FieldLabel(
-              '合鸣套装',
-              CompactSelect<String>(
-                key: const ValueKey('warehouse-set'),
-                value: _set,
-                choices: _setChoices,
-                onChanged: (value) => setState(() => _set = value),
+              FieldLabel(
+                '合鸣套装',
+                CompactSelect<String>(
+                  key: const ValueKey('warehouse-set'),
+                  value: _set,
+                  choices: _setChoices,
+                  onChanged: (value) => setState(() => _set = value),
+                ),
               ),
-            ),
-            FieldLabel(
-              'COST',
-              CompactSelect<int>(
-                key: const ValueKey('warehouse-cost'),
-                value: _cost,
-                choices: _costChoices,
-                onChanged: (value) => setState(() => _cost = value),
+              FieldLabel(
+                'COST',
+                CompactSelect<int>(
+                  key: const ValueKey('warehouse-cost'),
+                  value: _cost,
+                  choices: _costChoices,
+                  onChanged: (value) => setState(() => _cost = value),
+                ),
               ),
-            ),
-            FieldLabel(
-              '主词条',
-              CompactSelect<String>(
-                key: const ValueKey('warehouse-main'),
-                value: _main,
-                choices: _mainChoices,
-                onChanged: (value) => setState(() => _main = value),
+              FieldLabel(
+                '主词条',
+                CompactSelect<String>(
+                  key: const ValueKey('warehouse-main'),
+                  value: _main,
+                  choices: _mainChoices,
+                  onChanged: (value) => setState(() => _main = value),
+                ),
               ),
-            ),
-            FieldLabel(
-              '排序',
-              CompactSelect<bool>(
-                key: const ValueKey('warehouse-sort'),
-                value: _descending,
-                choices: const {false: '入库顺序', true: '评分从高到低'},
-                onChanged: (value) => setState(() => _descending = value),
+              FieldLabel(
+                '排序',
+                CompactSelect<bool>(
+                  key: const ValueKey('warehouse-sort'),
+                  value: _descending,
+                  choices: const {false: '入库顺序', true: '评分从高到低'},
+                  onChanged: (value) => setState(() => _descending = value),
+                ),
               ),
-            ),
-          ], minimumWidth: 135),
-          const SizedBox(height: 7),
+            ], minimumWidth: 135),
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
                 child: Text(
                   '评分 · ${widget.character.name} · ${widget.preset.name}',
-                  style: const TextStyle(color: muted),
+                  style: const TextStyle(color: muted, fontSize: 12),
                 ),
               ),
               if (hasFilters)
                 TextButton(onPressed: _clearFilters, child: const Text('清除筛选')),
             ],
           ),
-          const SizedBox(height: 7),
+          const SizedBox(height: 8),
           if (rows.isEmpty)
             const _InventoryEmpty('没有符合条件的声骸')
           else
@@ -214,6 +240,7 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
                   score: row.score,
                   preset: widget.preset,
                   attr: widget.character.attr,
+                  setNameOverride: widget.setNames?[row.echo.id],
                   onEdit: onEdit == null ? null : () => onEdit(row.echo),
                   onSelect: onSelect == null ? null : () => onSelect(row.echo),
                 ),
@@ -231,9 +258,16 @@ class _InventoryEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 22),
+    padding: const EdgeInsets.symmetric(vertical: 28),
     child: Center(
-      child: Text(message, style: const TextStyle(color: muted)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.inventory_2_outlined, color: subtleText, size: 26),
+          const SizedBox(height: 6),
+          Text(message, style: const TextStyle(color: muted)),
+        ],
+      ),
     ),
   );
 }

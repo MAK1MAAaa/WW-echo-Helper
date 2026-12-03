@@ -33,17 +33,30 @@ class WeaponName extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: 7,
-    runSpacing: 1,
+    runSpacing: 2,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      Text(weapon.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      Text(
+        weapon.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: lightText, fontWeight: FontWeight.w600),
+      ),
       if (signatureOwner case final owner?)
-        Text(
-          '${owner}专武',
-          style: const TextStyle(
-            color: accent,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+          decoration: BoxDecoration(
+            color: accentSoftBg,
+            border: Border.all(color: accentBorder),
+            borderRadius: BorderRadius.circular(5),
+          ),
+          child: Text(
+            '${owner}专武',
+            style: const TextStyle(
+              color: accent,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
     ],
@@ -56,16 +69,41 @@ class WeaponStatsLine extends StatelessWidget {
   final Weapon weapon;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 2,
-    children: [
-      Text('${weapon.rarity}★ · Lv.90'),
-      Text('基础攻击力 ${numericText(weapon.attack)}'),
-      if (weapon.secondary case final secondary?)
-        Text('${statTitle(secondary.stat)} ${statText(secondary)}'),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final starColor = weapon.rarity >= 5 ? accent : const Color(0xFFC99BFF);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 2,
+      children: [
+        Text(
+          '${weapon.rarity}★ · Lv.90',
+          style: TextStyle(
+            color: starColor,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            fontFeatures: tabularFigures,
+          ),
+        ),
+        Text(
+          '基础攻击力 ${numericText(weapon.attack)}',
+          style: const TextStyle(
+            color: muted,
+            fontSize: 11.5,
+            fontFeatures: tabularFigures,
+          ),
+        ),
+        if (weapon.secondary case final secondary?)
+          Text(
+            '${statTitle(secondary.stat)} ${statText(secondary)}',
+            style: const TextStyle(
+              color: lightText,
+              fontSize: 11.5,
+              fontFeatures: tabularFigures,
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class WeaponHoverPreview extends StatelessWidget {
@@ -84,47 +122,65 @@ class WeaponHoverPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tooltip(
+    textStyle: const TextStyle(color: lightText, fontSize: 12, height: 1.4),
     richMessage: WidgetSpan(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 330),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DefaultTextStyle.merge(
-              style: const TextStyle(fontWeight: FontWeight.w700),
-              child: WeaponName(weapon: weapon, signatureOwner: signatureOwner),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              weapon.type,
-              style: const TextStyle(color: muted, fontSize: 11),
-            ),
-            WeaponStatsLine(weapon: weapon),
-            for (final skill in skills) ...[
-              const SizedBox(height: 8),
-              Text(
-                '${skill.name} · 谐振 1 阶',
-                style: const TextStyle(
-                  color: accent,
-                  fontWeight: FontWeight.w600,
+      child: DefaultTextStyle(
+        style: const TextStyle(color: lightText, fontSize: 12, height: 1.4),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 330),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DefaultTextStyle.merge(
+                style: const TextStyle(fontWeight: FontWeight.w700),
+                child: WeaponName(
+                  weapon: weapon,
+                  signatureOwner: signatureOwner,
                 ),
               ),
-              const SizedBox(height: 3),
-              Text(skill.description),
+              const SizedBox(height: 4),
+              Text(
+                weapon.type,
+                style: const TextStyle(color: muted, fontSize: 11),
+              ),
+              const SizedBox(height: 2),
+              WeaponStatsLine(weapon: weapon),
+              for (final skill in skills) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '${skill.name} · 谐振 1 阶',
+                  style: const TextStyle(
+                    color: accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  skill.description,
+                  style: const TextStyle(color: lightText, fontSize: 12),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     ),
     waitDuration: const Duration(milliseconds: 300),
     margin: const EdgeInsets.all(8),
-    padding: const EdgeInsets.all(10),
+    padding: const EdgeInsets.all(11),
     verticalOffset: 20,
     decoration: BoxDecoration(
-      color: panelColor,
-      border: Border.all(color: lineColor),
-      borderRadius: BorderRadius.circular(8),
+      color: panelElevated,
+      border: Border.all(color: lineStrong),
+      borderRadius: BorderRadius.circular(9),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.55),
+          blurRadius: 14,
+          offset: const Offset(0, 6),
+        ),
+      ],
     ),
     excludeFromSemantics: true,
     ignorePointer: true,

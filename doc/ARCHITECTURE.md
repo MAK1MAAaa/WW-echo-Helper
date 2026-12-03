@@ -23,7 +23,7 @@ flowchart LR
 | 位置 | 职责 |
 | --- | --- |
 | `lib/main.dart` | 装载资产，注入图鉴、权重与存储，管理窗口内导航和共享档案，统一查询本地状态和提交修改。[启动与共享状态](../lib/main.dart) |
-| `lib/ui/` | 处理表单、展示、交互与后台计算的发起。三页共用角色选择与评分，仓库和止损参考共用筛选、排序及卡片。配装使用仓库中保存的声骸。[角色选择](../lib/ui/character_fields.dart) · [声骸筛选](../lib/ui/echo_inventory.dart) · [声骸编辑](../lib/ui/echo_editor.dart) · [配装](../lib/ui/collection.dart) |
+| `lib/ui/` | 处理表单、展示、交互与后台计算的发起。三页共用角色选择与评分，仓库、止损参考与配装选声骸弹窗共用筛选、排序及卡片。配装使用仓库中保存的声骸。[角色选择](../lib/ui/character_fields.dart) · [声骸筛选](../lib/ui/echo_inventory.dart) · [声骸编辑](../lib/ui/echo_editor.dart) · [配装](../lib/ui/collection.dart) |
 | `lib/domain/` | 定义声骸和评分预设、权重与词条、概率模型、材料权重、武器和配装属性计算。无需 Flutter 界面或平台存储。`loadout_effects.dart` 使用 `lib/data` 中的声骸图鉴解析装配关联。[评分](../lib/domain/scoring.dart) · [止损](../lib/domain/stop_model.dart) · [配装效果](../lib/domain/loadout_effects.dart) |
 | `lib/data/` | 图鉴的 JSON 解析和索引、用户档案的校验合并、桌面与 Web 存储适配。档案和图鉴解析使用领域模块提供的词条、COST 和角色预设定义。[声骸图鉴](../lib/data/echo_encyclopedia.dart) · [档案格式](../lib/data/library.dart) · [存储入口](../lib/data/library_store.dart) |
 | `data/` | 应用内置的权重、属性与图鉴快照。档位表维护在领域源码，同时服务编辑、档案校验和概率计算。[权重](../data/loping151_builtin_weights.json) · [档位表](../lib/domain/echo_rolls.dart) |
@@ -98,6 +98,6 @@ flowchart LR
 | 评分、规则、档位 | 同一预设的仓库、配装与参考分一致。核对显示分临界值、门槛比较方向、最高可能分和两种参考目标。[评分测试](../test/scoring_test.dart) · [止损测试](../test/stop_model_test.dart) |
 | 配装、角色属性、技能 | 校验槽位与 COST、角色武器类型、已计入加成去重、合鸣件数、首位效果及互斥条件，覆盖快照中角色与物种 ID。[属性测试](../test/character_stats_test.dart) · [技能测试](../test/loadout_effects_test.dart) |
 | 数据与保存 | 验证合法 v1 旧档、未知元数据、重复项、缺失引用、破损或超限档案、导入的合并或替换，以及写入顺序与失败恢复。[档案测试](../test/library_test.dart) · [存储测试](../test/library_store_test.dart) |
-| 页面和交互 | 覆盖宽窄窗口、筛选与选择、角色切换、评分高亮、卡片完整内容和对话框开关，再检查滚动、键盘与提示。[界面规范](DESIGN.md) · [Widget 测试](../test/widget_test.dart) |
+| 页面和交互 | 覆盖宽窄窗口、左右等高对齐、筛选与选择、角色切换、评分高亮、对比度与 Tooltip 可读性、卡片完整内容和对话框开关，再检查滚动、键盘与提示。[界面规范](DESIGN.md) · [Widget 测试](../test/widget_test.dart) |
 
 本地运行、浏览器预览和桌面打包入口见 [README](../README.md)。桌面工作流锁定 Flutter 版本，依次检查锁文件、格式、静态分析和测试，再按 macOS Apple Silicon 与 Windows x64 生成及校验 ZIP。应用发布版本取自 `pubspec.yaml`，备份兼容版本取自 `Library.version`。[发布工作流](../.github/workflows/desktop.yml) · [应用版本](../pubspec.yaml) · [档案版本](../lib/data/library.dart)

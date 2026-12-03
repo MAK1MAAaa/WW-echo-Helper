@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,13 @@ import 'package:ww_echo_helper/domain/weapon_catalog.dart';
 import 'package:ww_echo_helper/main.dart';
 import 'package:ww_echo_helper/ui/components.dart';
 import 'package:ww_echo_helper/ui/echo_preview.dart';
+import 'package:ww_echo_helper/ui/loadout_effects.dart';
+
+double _contrastRatio(Color foreground, Color background) {
+  final l1 = foreground.computeLuminance();
+  final l2 = background.computeLuminance();
+  return (math.max(l1, l2) + 0.05) / (math.min(l1, l2) + 0.05);
+}
 
 class _TestStore extends LibraryStore {
   _TestStore(super.catalog, this.saved);
@@ -231,7 +239,16 @@ void main() {
     final characterColumn = find.byKey(
       const ValueKey('loadout-character-column'),
     );
+    final echoColumn = find.byKey(const ValueKey('loadout-echo-column'));
     expect(tester.getSize(characterColumn).width, greaterThan(350));
+    expect(
+      tester.getRect(characterColumn).top,
+      closeTo(tester.getRect(echoColumn).top, 0.5),
+    );
+    expect(
+      tester.getRect(characterColumn).bottom,
+      closeTo(tester.getRect(echoColumn).bottom, 0.5),
+    );
 
     final summary = find.byKey(const ValueKey('loadout-summary-card'));
     final slots = [
@@ -283,15 +300,20 @@ void main() {
     final lastSubStat = find.byKey(
       const ValueKey('echo-stat-sanhua-sample-sub-共鸣技能伤害加成'),
     );
-    final selector = find.descendant(
-      of: slots.first,
-      matching: find.byType(DropdownButton<String>),
-    );
+    final selector = find.byKey(const ValueKey('loadout-slot-picker-0'));
     expect(
       tester.getRect(lastSubStat).bottom,
       lessThan(tester.getRect(selector).top),
     );
     expect(tester.getRect(selector).bottom, lessThan(slotRects.first.bottom));
+    expect(
+      find.descendant(of: summary, matching: find.text('槽位构成')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: summary, matching: find.textContaining('均分')),
+      findsOneWidget,
+    );
     expect(find.widgetWithText(OutlinedButton, '声骸预览'), findsNothing);
     final crit = find.byKey(const ValueKey('character-panel-total-暴击'));
     expect(tester.widget<Text>(crit).data, '35.1%');
@@ -394,10 +416,7 @@ void main() {
       of: equippedCard,
       matching: find.text(longSetName),
     );
-    final selector = find.descendant(
-      of: equippedCard,
-      matching: find.byType(DropdownButton<String>),
-    );
+    final selector = find.byKey(const ValueKey('loadout-slot-picker-0'));
     final finalStat = find.byKey(
       const ValueKey('echo-stat-sanhua-sample-sub-共鸣技能伤害加成'),
     );
@@ -531,10 +550,9 @@ void main() {
 
     await tester.tap(loadoutTab);
     await tester.pump();
-    final slot = find.widgetWithText(DropdownButton<String>, '从声骸库选择').first;
-    await tester.tap(slot);
+    await tester.tap(find.byKey(const ValueKey('loadout-slot-picker-0')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('4C · $updatedName').last);
+    await tester.tap(find.byKey(ValueKey('warehouse-echo-${echo.id}')));
     await tester.pumpAndSettle();
     expect(store.saved.loadouts.single.slots.first, echo.id);
     expect(find.text(updatedName), findsOneWidget);
@@ -1029,13 +1047,11 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, '角色配装'));
     await tester.pump();
     expect(find.text('新建并装备'), findsNothing);
-    final firstSlot = find
-        .widgetWithText(DropdownButton<String>, '从声骸库选择')
-        .first;
+    final firstSlot = find.byKey(const ValueKey('loadout-slot-picker-0'));
     await tester.ensureVisible(firstSlot);
     await tester.tap(firstSlot);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('1C · 霜鬃狼 · 此间永驻之光').last);
+    await tester.tap(find.byKey(ValueKey('warehouse-echo-${saved.id}')));
     await tester.pumpAndSettle();
     expect(store.saved.loadouts.single.slots.first, saved.id);
     expect(find.text('此间永驻之光'), findsOneWidget);
@@ -1063,7 +1079,14 @@ void main() {
     await tester.pump();
     final left = find.byKey(const ValueKey('loadout-character-column'));
     final right = find.byKey(const ValueKey('loadout-echo-column'));
-    expect(tester.getTopLeft(left).dy, tester.getTopLeft(right).dy);
+    expect(
+      tester.getTopLeft(left).dy,
+      closeTo(tester.getTopLeft(right).dy, 0.5),
+    );
+    expect(
+      tester.getBottomLeft(left).dy,
+      closeTo(tester.getBottomLeft(right).dy, 0.5),
+    );
     expect(tester.getTopRight(left).dx, lessThan(tester.getTopLeft(right).dx));
     expect(find.text('新建并装备'), findsNothing);
 
@@ -1088,10 +1111,9 @@ void main() {
       '25%',
     );
 
-    final slot = find.widgetWithText(DropdownButton<String>, '从声骸库选择').first;
-    await tester.tap(slot);
+    await tester.tap(find.byKey(const ValueKey('loadout-slot-picker-0')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('4C · 散华样例').last);
+    await tester.tap(find.byKey(ValueKey('warehouse-echo-${echo.id}')));
     await tester.pumpAndSettle();
     expect(store.saved.loadouts.single.slots.first, echo.id);
     expect(store.saved.loadouts.single.weaponId, 'test-sword');
@@ -1397,6 +1419,250 @@ void main() {
     expect(find.text('首位声骸的完整说明。'), findsOneWidget);
     expect(find.text('合鸣套装的完整说明。'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('主题色彩、等级徽章与技能来源对比度满足可读性规范', (tester) async {
+    final theme = buildEchoTheme();
+    final scheme = theme.colorScheme;
+    final pairs = <(String, Color, Color)>[
+      ('onSurface / surface', scheme.onSurface, scheme.surface),
+      ('onSurfaceVariant / surface', scheme.onSurfaceVariant, scheme.surface),
+      ('onPrimary / primary', scheme.onPrimary, scheme.primary),
+      (
+        'onPrimaryContainer / primaryContainer',
+        scheme.onPrimaryContainer,
+        scheme.primaryContainer,
+      ),
+      (
+        'onSecondaryContainer / secondaryContainer',
+        scheme.onSecondaryContainer,
+        scheme.secondaryContainer,
+      ),
+      ('onError / error', scheme.onError, scheme.error),
+      ('lightText / appBackground', lightText, appBackground),
+      ('lightText / panelColor', lightText, panelColor),
+      ('lightText / panelElevated', lightText, panelElevated),
+      ('lightText / fieldColor', lightText, fieldColor),
+      ('muted / panelColor', muted, panelColor),
+      ('muted / fieldColor', muted, fieldColor),
+      ('subtleText / appBackground', subtleText, appBackground),
+      ('accent / panelColor', accent, panelColor),
+      ('accent / accentSoftBg', accent, accentSoftBg),
+      ('positiveColor / positiveBg', positiveColor, positiveBg),
+      ('warningText / warningBg', warningText, warningBg),
+      ('dangerText / dangerBg', dangerText, dangerBg),
+      (
+        'tooltip textStyle / panelElevated',
+        theme.tooltipTheme.textStyle!.color!,
+        panelElevated,
+      ),
+    ];
+    for (final (name, fg, bg) in pairs) {
+      expect(
+        _contrastRatio(fg, bg),
+        greaterThanOrEqualTo(4.5),
+        reason: '$name 对比度不足',
+      );
+    }
+
+    for (final label in [
+      'SSS',
+      'SS',
+      'S',
+      'A',
+      'B',
+      'C',
+      '4C',
+      '3C',
+      '1C',
+      '+25',
+    ]) {
+      final palette = GradeChip.paletteFor(label);
+      expect(
+        _contrastRatio(palette.fg, palette.bg),
+        greaterThanOrEqualTo(4.5),
+        reason: 'GradeChip($label) 对比度不足',
+      );
+    }
+
+    for (final source in EffectSource.values) {
+      for (final bg in [panelColor, panelElevated, fieldColor]) {
+        expect(
+          _contrastRatio(source.color, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: '${source.label} 对比度不足',
+        );
+      }
+    }
+
+    for (final attr in ['冷凝', '热熔', '导电', '气动', '衍射', '湮灭']) {
+      expect(
+        _contrastRatio(elementColor(attr), elementBg(attr)),
+        greaterThanOrEqualTo(4.5),
+        reason: '$attr 元素胶囊对比度不足',
+      );
+      expect(
+        _contrastRatio(elementColor(attr), panelColor),
+        greaterThanOrEqualTo(4.5),
+        reason: '$attr 元素色在面板上对比度不足',
+      );
+    }
+
+    final chipSelectedBg = theme.chipTheme.color!.resolve({
+      WidgetState.selected,
+    })!;
+    final chipSelectedFg = WidgetStateProperty.resolveAs<Color?>(
+      theme.chipTheme.labelStyle!.color,
+      {WidgetState.selected},
+    )!;
+    final chipDefaultFg = WidgetStateProperty.resolveAs<Color?>(
+      theme.chipTheme.labelStyle!.color,
+      {},
+    )!;
+    expect(
+      _contrastRatio(chipSelectedFg, chipSelectedBg),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      _contrastRatio(chipDefaultFg, fieldColor),
+      greaterThanOrEqualTo(4.5),
+    );
+  });
+
+  testWidgets('悬停声骸卡片与武器列表时 Tooltip 文字保持高对比度', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1024, 768));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final effects = LoadoutEffectsCatalog.fromJson(
+      characterData: {'characters': <String, Object?>{}},
+      weaponData: {
+        'weapons': {
+          'test-sword': [
+            {
+              'id': 'weapon',
+              'name': '迅刀谐振样例',
+              'description': '施放变奏技能时，攻击提升10%。',
+            },
+          ],
+        },
+      },
+      echoData: {'sets': <String, Object?>{}, 'echoes': <String, Object?>{}},
+    );
+    final library = Library(echoes: [echo]);
+    await tester.pumpWidget(
+      EchoHelperApp(
+        catalog: catalog,
+        encyclopedia: encyclopedia,
+        characterStats: characterStats,
+        weapons: weapons,
+        loadoutEffects: effects,
+        store: _TestStore(catalog, library),
+        initialLibrary: library,
+      ),
+    );
+
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pump();
+    final echoCard = find.byKey(const ValueKey('warehouse-echo-sanhua-sample'));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(echoCard));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    final tooltipTitle = tester.widget<Text>(find.text('散华样例').last);
+    expect(
+      _contrastRatio(tooltipTitle.style!.color!, panelElevated),
+      greaterThanOrEqualTo(7.0),
+    );
+    final tooltipStat = tester.widget<Text>(
+      find.byKey(const ValueKey('echo-stat-sanhua-sample-sub-暴击')).last,
+    );
+    expect(
+      _contrastRatio(tooltipStat.style!.color!, panelElevated),
+      greaterThanOrEqualTo(7.0),
+    );
+
+    await mouse.moveTo(const Offset(8, 8));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(TextButton, '角色配装'));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('loadout-weapon-picker')));
+    await tester.pumpAndSettle();
+    final weaponItem = find.byKey(const ValueKey('loadout-weapon-test-sword'));
+    await mouse.moveTo(tester.getCenter(weaponItem));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    final skillDesc = tester.widget<Text>(find.text('施放变奏技能时，攻击提升10%。'));
+    expect(
+      _contrastRatio(skillDesc.style!.color!, panelElevated),
+      greaterThanOrEqualTo(7.0),
+    );
+    await mouse.removePointer();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('配装右栏声骸弹窗支持筛选、排序与卸下，面板数值右对齐', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const oneCost = Echo(
+      id: 'filter-one-cost',
+      name: '霜鬃狼·攻击',
+      cost: 1,
+      primary: '攻击%',
+      mainValue: 18,
+      secondaryValue: 2280,
+      sub: [StatValue('暴击', 8.1)],
+      setId: 'light',
+      setName: '此间永驻之光',
+    );
+    final library = Library(echoes: [echo, oneCost]);
+    final store = _TestStore(catalog, library);
+    await tester.pumpWidget(
+      EchoHelperApp(
+        catalog: catalog,
+        encyclopedia: encyclopedia,
+        characterStats: characterStats,
+        weapons: weapons,
+        store: store,
+        initialLibrary: library,
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextButton, '角色配装'));
+    await tester.pump();
+
+    final panelRect = tester.getRect(
+      find.byKey(const ValueKey('character-panel')),
+    );
+    final hpTotalRect = tester.getRect(
+      find.byKey(const ValueKey('character-panel-total-生命')),
+    );
+    expect(panelRect.right - hpTotalRect.right, lessThan(32));
+
+    await tester.tap(find.byKey(const ValueKey('loadout-slot-picker-0')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('可用 COST 上限 12'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('warehouse-search')),
+      '霜鬃狼',
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('warehouse-echo-sanhua-sample')),
+      findsNothing,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('warehouse-echo-filter-one-cost')),
+    );
+    await tester.pumpAndSettle();
+    expect(store.saved.loadouts.single.slots.first, oneCost.id);
+
+    await tester.tap(find.byKey(const ValueKey('loadout-slot-picker-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('loadout-slot-clear')));
+    await tester.pumpAndSettle();
+    expect(store.saved.loadouts, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

@@ -40,7 +40,7 @@ class EchoWarehousePage extends StatelessWidget {
           preset: preset,
           onChanged: onSelectionChanged,
         ),
-        const SizedBox(height: 12),
+        const Divider(height: 22),
         EchoInventoryView(
           echoes: library.echoes,
           character: character,

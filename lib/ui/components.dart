@@ -3,84 +3,359 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/scoring.dart';
 
-const appBackground = Color(0xff10161a);
-const panelColor = Color(0xff172023);
-const fieldColor = Color(0xff10191d);
-const lineColor = Color(0xff314244);
-const accent = Color(0xff95e2c6);
-const muted = Color(0xffa4b4b1);
-const lightText = Color(0xffe9efed);
-const warningText = Color(0xfff2d7ad);
+// 黑曜流金（鸣潮终端风）高对比度色彩系统
+const appBackground = Color(0xFF0B0E14);
+const headerColor = Color(0xFF0F131B);
+const panelColor = Color(0xFF141923);
+const panelElevated = Color(0xFF1A2130);
+const fieldColor = Color(0xFF0E131B);
+const lineColor = Color(0xFF283244);
+const lineStrong = Color(0xFF3A4860);
+
+const lightText = Color(0xFFF1F4F9);
+const muted = Color(0xFF9AA5B8);
+const subtleText = Color(0xFF7D899E);
+
+const accent = Color(0xFFE6C37A);
+const accentOnPrimary = Color(0xFF14110A);
+const accentSoftBg = Color(0xFF272217);
+const accentBorder = Color(0xFF6E5C35);
+
+const positiveColor = Color(0xFF5DD39E);
+const positiveBg = Color(0xFF132620);
+const positiveBorder = Color(0xFF275948);
+
+const warningText = Color(0xFFF6B26B);
+const warningBg = Color(0xFF2B1F16);
+const warningBorder = Color(0xFF6B4829);
+
+const dangerText = Color(0xFFFF8A80);
+const dangerBg = Color(0xFF2D1719);
+const dangerBorder = Color(0xFF6E2F34);
+
+const tabularFigures = [FontFeature.tabularFigures()];
+
+const _fontFallback = [
+  'PingFang SC',
+  'Hiragino Sans GB',
+  'Microsoft YaHei',
+  'Noto Sans SC',
+  'sans-serif',
+];
+
+Color elementColor(String attr) => switch (attr) {
+  '冷凝' => const Color(0xFF6DD5FA),
+  '热熔' => const Color(0xFFFF8668),
+  '导电' => const Color(0xFFC58CFF),
+  '气动' => const Color(0xFF5EEAD4),
+  '衍射' => const Color(0xFFF6D365),
+  '湮灭' => const Color(0xFFF472B6),
+  _ => accent,
+};
+
+Color elementBg(String attr) => switch (attr) {
+  '冷凝' => const Color(0xFF132634),
+  '热熔' => const Color(0xFF2D1B17),
+  '导电' => const Color(0xFF231933),
+  '气动' => const Color(0xFF122724),
+  '衍射' => const Color(0xFF2B2413),
+  '湮灭' => const Color(0xFF2C1625),
+  _ => accentSoftBg,
+};
 
 ThemeData buildEchoTheme() {
   const outline = OutlineInputBorder(
-    borderRadius: BorderRadius.all(Radius.circular(7)),
+    borderRadius: BorderRadius.all(Radius.circular(8)),
     borderSide: BorderSide(color: lineColor),
   );
-  final theme = ThemeData(
+  const focusedOutline = OutlineInputBorder(
+    borderRadius: BorderRadius.all(Radius.circular(8)),
+    borderSide: BorderSide(color: accent, width: 1.4),
+  );
+  const colorScheme = ColorScheme.dark(
+    primary: accent,
+    onPrimary: accentOnPrimary,
+    primaryContainer: accentSoftBg,
+    onPrimaryContainer: accent,
+    secondary: accent,
+    onSecondary: accentOnPrimary,
+    secondaryContainer: accentSoftBg,
+    onSecondaryContainer: accent,
+    tertiary: positiveColor,
+    onTertiary: Color(0xFF0A1F17),
+    surface: panelColor,
+    onSurface: lightText,
+    surfaceDim: appBackground,
+    surfaceBright: panelElevated,
+    surfaceContainerLowest: appBackground,
+    surfaceContainerLow: headerColor,
+    surfaceContainer: panelColor,
+    surfaceContainerHigh: panelElevated,
+    surfaceContainerHighest: Color(0xFF222B3D),
+    onSurfaceVariant: muted,
+    outline: lineStrong,
+    outlineVariant: lineColor,
+    error: dangerText,
+    onError: Color(0xFF2A0C0B),
+    surfaceTint: Colors.transparent,
+  );
+  final base = ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
     scaffoldBackgroundColor: appBackground,
-    colorScheme: const ColorScheme.dark(
-      primary: accent,
-      onPrimary: Color(0xff132a23),
-      surface: panelColor,
-      onSurface: lightText,
-      onSurfaceVariant: muted,
-      outline: lineColor,
-      error: Color(0xffffbdab),
-    ),
+    colorScheme: colorScheme,
     visualDensity: VisualDensity.compact,
     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    fontFamilyFallback: _fontFallback,
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: accent,
+      selectionColor: accent.withValues(alpha: 0.28),
+      selectionHandleColor: accent,
+    ),
     inputDecorationTheme: const InputDecorationTheme(
       isDense: true,
       filled: true,
       fillColor: fieldColor,
-      contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      contentPadding: EdgeInsets.symmetric(horizontal: 11, vertical: 10),
       border: outline,
       enabledBorder: outline,
-      hintStyle: TextStyle(color: muted, fontSize: 12),
+      focusedBorder: focusedOutline,
+      disabledBorder: outline,
+      hintStyle: TextStyle(color: subtleText, fontSize: 12),
+      labelStyle: TextStyle(color: muted, fontSize: 12),
+      floatingLabelStyle: TextStyle(color: accent, fontSize: 12),
+      suffixStyle: TextStyle(color: muted, fontSize: 11),
+      prefixIconColor: muted,
+      suffixIconColor: muted,
     ),
-    dividerTheme: const DividerThemeData(color: lineColor, space: 20),
+    dividerTheme: const DividerThemeData(color: lineColor, space: 22),
+    dialogTheme: DialogThemeData(
+      backgroundColor: panelElevated,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      shadowColor: Colors.black.withValues(alpha: 0.65),
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: lineStrong),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      titleTextStyle: const TextStyle(
+        color: lightText,
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        fontFamilyFallback: _fontFallback,
+      ),
+      contentTextStyle: const TextStyle(
+        color: lightText,
+        fontSize: 13,
+        height: 1.45,
+        fontFamilyFallback: _fontFallback,
+      ),
+    ),
+    tooltipTheme: TooltipThemeData(
+      waitDuration: const Duration(milliseconds: 280),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+      margin: const EdgeInsets.all(8),
+      textStyle: const TextStyle(
+        color: lightText,
+        fontSize: 12,
+        height: 1.4,
+        fontFamilyFallback: _fontFallback,
+      ),
+      decoration: BoxDecoration(
+        color: panelElevated,
+        border: Border.all(color: lineStrong),
+        borderRadius: BorderRadius.circular(9),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.5),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 3),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+      showCheckmark: false,
+      color: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return fieldColor.withValues(alpha: 0.55);
+        }
+        if (states.contains(WidgetState.selected)) return accentSoftBg;
+        if (states.contains(WidgetState.hovered)) return panelElevated;
+        return fieldColor;
+      }),
+      side: WidgetStateBorderSide.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return BorderSide(color: lineColor.withValues(alpha: 0.5));
+        }
+        if (states.contains(WidgetState.selected)) {
+          return const BorderSide(color: accentBorder);
+        }
+        if (states.contains(WidgetState.hovered)) {
+          return const BorderSide(color: lineStrong);
+        }
+        return const BorderSide(color: lineColor);
+      }),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        fontFamilyFallback: _fontFallback,
+        color: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return subtleText;
+          if (states.contains(WidgetState.selected)) return accent;
+          return muted;
+        }),
+      ),
+    ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 32),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        side: const BorderSide(color: lineColor),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        foregroundColor: lightText,
+        backgroundColor: panelElevated.withValues(alpha: 0.55),
+        side: const BorderSide(color: lineStrong),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 32),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+        foregroundColor: accentOnPrimary,
+        backgroundColor: accent,
+        disabledBackgroundColor: lineColor,
+        disabledForegroundColor: subtleText,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     ),
-  );
-  return theme.copyWith(
-    textTheme: theme.textTheme.copyWith(
-      bodyMedium: const TextStyle(color: lightText, fontSize: 13),
-      bodySmall: const TextStyle(color: muted, fontSize: 11),
-      labelLarge: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(0, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        foregroundColor: muted,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
     ),
+    listTileTheme: ListTileThemeData(
+      dense: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      textColor: lightText,
+      iconColor: muted,
+      selectedColor: accent,
+      selectedTileColor: accentSoftBg,
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) return accent;
+        return Colors.transparent;
+      }),
+      checkColor: const WidgetStatePropertyAll(accentOnPrimary),
+      side: const BorderSide(color: lineStrong, width: 1.5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+    ),
+    tabBarTheme: const TabBarThemeData(
+      dividerColor: lineColor,
+      indicatorColor: accent,
+      labelColor: lightText,
+      unselectedLabelColor: muted,
+      indicatorSize: TabBarIndicatorSize.label,
+    ),
+    expansionTileTheme: const ExpansionTileThemeData(
+      textColor: muted,
+      collapsedTextColor: muted,
+      iconColor: muted,
+      collapsedIconColor: muted,
+      shape: Border(),
+      collapsedShape: Border(),
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: accent,
+      linearTrackColor: Color(0xFF232C3D),
+      linearMinHeight: 4,
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: panelElevated,
+      contentTextStyle: const TextStyle(
+        color: lightText,
+        fontSize: 13,
+        fontFamilyFallback: _fontFallback,
+      ),
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: lineStrong),
+        borderRadius: BorderRadius.circular(10),
+      ),
+    ),
+    scrollbarTheme: ScrollbarThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.hovered)) {
+          return muted.withValues(alpha: 0.65);
+        }
+        return lineStrong.withValues(alpha: 0.8);
+      }),
+      radius: const Radius.circular(4),
+      thickness: const WidgetStatePropertyAll(6),
+    ),
+  );
+  return base.copyWith(
+    textTheme: base.textTheme
+        .apply(
+          bodyColor: lightText,
+          displayColor: lightText,
+          fontFamilyFallback: _fontFallback,
+        )
+        .copyWith(
+          bodyMedium: const TextStyle(
+            color: lightText,
+            fontSize: 13,
+            height: 1.4,
+            fontFamilyFallback: _fontFallback,
+          ),
+          bodySmall: const TextStyle(
+            color: muted,
+            fontSize: 11,
+            height: 1.35,
+            fontFamilyFallback: _fontFallback,
+          ),
+          labelLarge: const TextStyle(
+            color: lightText,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            fontFamilyFallback: _fontFallback,
+          ),
+        ),
   );
 }
 
 class Panel extends StatelessWidget {
-  const Panel({super.key, required this.child, this.tint = panelColor});
+  const Panel({
+    super.key,
+    required this.child,
+    this.tint = panelColor,
+    this.borderColor = lineColor,
+    this.padding = const EdgeInsets.all(15),
+    this.elevation = 0,
+  });
 
   final Widget child;
   final Color tint;
+  final Color borderColor;
+  final EdgeInsetsGeometry padding;
+  final double elevation;
 
   @override
   Widget build(BuildContext context) => Material(
     color: tint,
+    elevation: elevation,
+    shadowColor: Colors.black.withValues(alpha: 0.45),
     shape: RoundedRectangleBorder(
-      side: const BorderSide(color: lineColor),
-      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: borderColor),
+      borderRadius: BorderRadius.circular(14),
     ),
-    child: Padding(padding: const EdgeInsets.all(14), child: child),
+    child: Padding(padding: padding, child: child),
   );
 }
 
@@ -92,13 +367,26 @@ class SectionHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 7),
+    padding: const EdgeInsets.only(bottom: 9),
     child: Row(
       children: [
+        Container(
+          width: 3,
+          height: 14,
+          margin: const EdgeInsets.only(right: 8),
+          decoration: BoxDecoration(
+            color: accent,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            style: const TextStyle(
+              color: lightText,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
         ?trailing,
@@ -117,8 +405,15 @@ class FieldLabel extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(label, style: const TextStyle(color: muted, fontSize: 12)),
-      const SizedBox(height: 4),
+      Text(
+        label,
+        style: const TextStyle(
+          color: muted,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      const SizedBox(height: 5),
       child,
     ],
   );
@@ -131,36 +426,48 @@ class CompactSelect<T> extends StatelessWidget {
     required this.choices,
     required this.onChanged,
     this.menuMaxHeight = 380,
+    this.highlighted = false,
   });
 
   final T value;
   final Map<T, String> choices;
   final ValueChanged<T>? onChanged;
   final double menuMaxHeight;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 34,
+    height: 35,
     padding: const EdgeInsets.symmetric(horizontal: 9),
     decoration: BoxDecoration(
-      color: fieldColor,
-      border: Border.all(color: lineColor),
-      borderRadius: BorderRadius.circular(7),
+      color: highlighted ? accentSoftBg.withValues(alpha: 0.6) : fieldColor,
+      border: Border.all(color: highlighted ? accentBorder : lineColor),
+      borderRadius: BorderRadius.circular(8),
     ),
     child: DropdownButtonHideUnderline(
       child: DropdownButton<T>(
         value: value,
         isExpanded: true,
         isDense: true,
-        dropdownColor: panelColor,
+        dropdownColor: panelElevated,
+        iconEnabledColor: highlighted ? accent : muted,
+        iconDisabledColor: subtleText,
+        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
         menuMaxHeight: menuMaxHeight,
-        style: Theme.of(context).textTheme.bodyMedium
-            ?.copyWith(color: lightText, fontSize: 12),
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: highlighted ? accent : lightText,
+          fontSize: 12,
+          fontWeight: highlighted ? FontWeight.w600 : FontWeight.w500,
+        ),
         items: [
           for (final item in choices.entries)
             DropdownMenuItem(
               value: item.key,
-              child: Text(item.value, overflow: TextOverflow.ellipsis),
+              child: Text(
+                item.value,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: lightText),
+              ),
             ),
         ],
         onChanged: onChanged == null
@@ -174,28 +481,40 @@ class CompactSelect<T> extends StatelessWidget {
 }
 
 class GridFields extends StatelessWidget {
-  const GridFields(this.fields, {super.key, this.minimumWidth = 106});
+  const GridFields(
+    this.fields, {
+    super.key,
+    this.minimumWidth = 106,
+    this.availableWidth,
+  });
 
   final List<Widget> fields;
   final double minimumWidth;
+  final double? availableWidth;
+
+  Widget _buildForWidth(double maxWidth) {
+    const gap = 8.0;
+    final columns = ((maxWidth + gap) / (minimumWidth + gap)).floor().clamp(
+      1,
+      fields.length,
+    );
+    final width = (maxWidth - gap * (columns - 1)) / columns;
+    return Wrap(
+      spacing: gap,
+      runSpacing: gap,
+      children: [
+        for (final field in fields) SizedBox(width: width, child: field),
+      ],
+    );
+  }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      const gap = 8.0;
-      final columns = ((constraints.maxWidth + gap) / (minimumWidth + gap))
-          .floor()
-          .clamp(1, fields.length);
-      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        children: [
-          for (final field in fields) SizedBox(width: width, child: field),
-        ],
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    if (availableWidth case final width?) return _buildForWidth(width);
+    return LayoutBuilder(
+      builder: (context, constraints) => _buildForWidth(constraints.maxWidth),
+    );
+  }
 }
 
 class GradeChip extends StatelessWidget {
@@ -203,22 +522,64 @@ class GradeChip extends StatelessWidget {
 
   final String grade;
 
+  static ({Color bg, Color fg, Color border}) paletteFor(String label) =>
+      switch (label) {
+        'SSS' => (
+          bg: const Color(0xFF2B2212),
+          fg: accent,
+          border: const Color(0xFF7B6334),
+        ),
+        'SS' => (
+          bg: const Color(0xFF231A33),
+          fg: const Color(0xFFC99BFF),
+          border: const Color(0xFF5A3F87),
+        ),
+        'S' => (
+          bg: const Color(0xFF132533),
+          fg: const Color(0xFF6DD5FA),
+          border: const Color(0xFF2D5B78),
+        ),
+        'A' => (bg: positiveBg, fg: positiveColor, border: positiveBorder),
+        '4C' => (bg: accentSoftBg, fg: accent, border: accentBorder),
+        '3C' => (
+          bg: const Color(0xFF132533),
+          fg: const Color(0xFF6DD5FA),
+          border: const Color(0xFF2D5B78),
+        ),
+        _ when label.startsWith('+') => (
+          bg: const Color(0xFF1A2232),
+          fg: const Color(0xFFCAD4E4),
+          border: lineStrong,
+        ),
+        _ => (
+          bg: const Color(0xFF1B2230),
+          fg: const Color(0xFFB4BFCE),
+          border: lineStrong,
+        ),
+      };
+
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    decoration: BoxDecoration(
-      color: grade == 'SSS' ? const Color(0xff493b28) : const Color(0xff223a33),
-      border: Border.all(color: lineColor),
-      borderRadius: BorderRadius.circular(5),
-    ),
-    child: Text(
-      grade,
-      style: TextStyle(
-        color: grade == 'SSS' ? warningText : accent,
-        fontSize: 11,
+  Widget build(BuildContext context) {
+    final palette = paletteFor(grade);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: palette.bg,
+        border: Border.all(color: palette.border),
+        borderRadius: BorderRadius.circular(6),
       ),
-    ),
-  );
+      child: Text(
+        grade,
+        style: TextStyle(
+          color: palette.fg,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.2,
+          fontFeatures: tabularFigures,
+        ),
+      ),
+    );
+  }
 }
 
 String statTitle(String stat) => switch (stat) {
