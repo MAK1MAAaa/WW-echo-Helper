@@ -79,6 +79,7 @@ void main() {
         'type': '迅刀',
         'rarity': 5,
         'attack': 500,
+        'signatureCharacterId': 1102,
         'secondary': {'stat': '暴击', 'value': 20},
       },
       {
@@ -218,8 +219,19 @@ void main() {
         initialLibrary: library,
       ),
     );
+    expect(find.text('止损计算'), findsOneWidget);
+    expect(find.text('声骸止损'), findsNothing);
     await tester.tap(find.widgetWithText(TextButton, '角色配装'));
     await tester.pump();
+
+    expect(find.text('角色配装'), findsOneWidget);
+    expect(find.text('角色面板'), findsNothing);
+    expect(find.text('已装备声骸'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, '技能与套装'), findsOneWidget);
+    final characterColumn = find.byKey(
+      const ValueKey('loadout-character-column'),
+    );
+    expect(tester.getSize(characterColumn).width, greaterThan(350));
 
     final summary = find.byKey(const ValueKey('loadout-summary-card'));
     final slots = [
@@ -227,6 +239,8 @@ void main() {
         find.byKey(ValueKey('loadout-slot-card-$index')),
     ];
     final summaryRect = tester.getRect(summary);
+    expect(summaryRect.width, lessThan(200));
+    expect(summaryRect.height, greaterThan(285));
     final slotRects = slots.map(tester.getRect).toList();
     for (final rect in slotRects) {
       expect(rect.width, closeTo(summaryRect.width, 0.01));
@@ -262,6 +276,22 @@ void main() {
       find.descendant(of: slots.first, matching: find.text('8.1%')),
       findsOneWidget,
     );
+    expect(
+      find.descendant(of: slots.first, matching: find.byType(Scrollable)),
+      findsNothing,
+    );
+    final lastSubStat = find.byKey(
+      const ValueKey('echo-stat-sanhua-sample-sub-共鸣技能伤害加成'),
+    );
+    final selector = find.descendant(
+      of: slots.first,
+      matching: find.byType(DropdownButton<String>),
+    );
+    expect(
+      tester.getRect(lastSubStat).bottom,
+      lessThan(tester.getRect(selector).top),
+    );
+    expect(tester.getRect(selector).bottom, lessThan(slotRects.first.bottom));
     expect(find.widgetWithText(OutlinedButton, '声骸预览'), findsNothing);
     final crit = find.byKey(const ValueKey('character-panel-total-暴击'));
     expect(tester.widget<Text>(crit).data, '35.1%');
@@ -311,10 +341,85 @@ void main() {
 
     await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
     await tester.pump();
+    expect(find.text('声骸仓库'), findsOneWidget);
     expect(find.textContaining('评分 · 吟霖'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, '角色配装'));
     await tester.pump();
     expect(tester.widget<Text>(crit).data, '13%');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('窄窗口的配装卡片为长套装名统一增高，无需在卡片内滚动', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(520, 768));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final longSetName = List.filled(10, '长名称换行时仍要显示完整词条的合鸣套装').join(' · ');
+    final library = Library(
+      echoes: [
+        Echo(
+          id: echo.id,
+          name: echo.name,
+          cost: echo.cost,
+          primary: echo.primary,
+          mainValue: echo.mainValue,
+          secondaryValue: echo.secondaryValue,
+          sub: echo.sub,
+          setName: longSetName,
+        ),
+      ],
+      loadouts: const [
+        Loadout(
+          characterId: 1102,
+          presetFile: 'calc.json',
+          slots: ['sanhua-sample', null, null, null, null],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      EchoHelperApp(
+        catalog: catalog,
+        encyclopedia: encyclopedia,
+        characterStats: characterStats,
+        weapons: weapons,
+        store: _TestStore(catalog, library),
+        initialLibrary: library,
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextButton, '角色配装'));
+    await tester.pump();
+
+    final equippedCard = find.byKey(const ValueKey('loadout-slot-card-0'));
+    final summary = find.byKey(const ValueKey('loadout-summary-card'));
+    final lastCard = find.byKey(const ValueKey('loadout-slot-card-4'));
+    final setLabel = find.descendant(
+      of: equippedCard,
+      matching: find.text(longSetName),
+    );
+    final selector = find.descendant(
+      of: equippedCard,
+      matching: find.byType(DropdownButton<String>),
+    );
+    final finalStat = find.byKey(
+      const ValueKey('echo-stat-sanhua-sample-sub-共鸣技能伤害加成'),
+    );
+    final equippedRect = tester.getRect(equippedCard);
+    expect(equippedRect.height, greaterThan(304));
+    expect(tester.getSize(summary), equippedRect.size);
+    expect(tester.getSize(lastCard), equippedRect.size);
+    expect(tester.getRect(setLabel).height, greaterThan(22));
+    expect(
+      tester.getRect(setLabel).bottom,
+      lessThan(tester.getRect(finalStat).top),
+    );
+    expect(
+      tester.getRect(finalStat).bottom,
+      lessThan(tester.getRect(selector).top),
+    );
+    expect(tester.getRect(selector).bottom, lessThan(equippedRect.bottom));
+    expect(
+      find.descendant(of: equippedCard, matching: find.byType(Scrollable)),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1002,6 +1107,138 @@ void main() {
     expect(store.saved.echoes, isEmpty);
     expect(store.saved.loadouts.single.slots, [null, null, null, null, null]);
     expect(store.saved.loadouts.single.weaponId, 'test-sword');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('角色面板随评分预设切换高亮属性名称和数值', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1024, 768));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final allCharacterStats = CharacterStatsCatalog.fromJson(
+      jsonDecode(File('data/character_stats.json').readAsStringSync()),
+    );
+    final library = Library.empty();
+    await tester.pumpWidget(
+      EchoHelperApp(
+        catalog: catalog,
+        encyclopedia: encyclopedia,
+        characterStats: allCharacterStats,
+        weapons: weapons,
+        store: _TestStore(catalog, library),
+        initialLibrary: library,
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextButton, '角色配装'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('select-loadout-character')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('character-search')),
+      '洛瑟菈',
+    );
+    await tester.pump();
+    await tester.tap(find.widgetWithText(ListTile, '洛瑟菈'));
+    await tester.pumpAndSettle();
+
+    Text attribute(String field, String stat) => tester.widget<Text>(
+      find.byKey(ValueKey('character-panel-$field-$stat')),
+    );
+
+    for (final field in ['label', 'total']) {
+      expect(attribute(field, '攻击').style?.color, accent);
+      expect(attribute(field, '冷凝伤害加成').style?.color, accent);
+      expect(attribute(field, '共鸣技能伤害加成').style?.color, isNot(accent));
+    }
+    await tester.tap(find.widgetWithText(DropdownButton<String>, '洛瑟菈-霜渐'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('洛瑟菈-声骸').last);
+    await tester.pumpAndSettle();
+
+    for (final field in ['label', 'total']) {
+      expect(attribute(field, '共鸣技能伤害加成').style?.color, accent);
+      expect(attribute(field, '共鸣技能伤害加成').style?.fontWeight, FontWeight.w700);
+      expect(attribute(field, '生命').style?.color, isNot(accent));
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('武器选择和已装备武器悬停显示技能，可按专武角色搜索', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1024, 768));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final library = Library.empty();
+    final store = _TestStore(catalog, library);
+    final effects = LoadoutEffectsCatalog.fromJson(
+      characterData: {'characters': <String, Object?>{}},
+      weaponData: {
+        'weapons': {
+          'test-sword': [
+            {
+              'id': 'weapon',
+              'name': '迅刀谐振样例',
+              'description': '施放变奏技能时，攻击提升10%。',
+            },
+          ],
+        },
+      },
+      echoData: {'sets': <String, Object?>{}, 'echoes': <String, Object?>{}},
+    );
+    await tester.pumpWidget(
+      EchoHelperApp(
+        catalog: catalog,
+        encyclopedia: encyclopedia,
+        characterStats: characterStats,
+        weapons: weapons,
+        loadoutEffects: effects,
+        store: store,
+        initialLibrary: library,
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextButton, '角色配装'));
+    await tester.pumpAndSettle();
+    final picker = find.byKey(const ValueKey('loadout-weapon-picker'));
+    final weapon = find.byKey(const ValueKey('loadout-weapon-test-sword'));
+    final skillText = find.text('施放变奏技能时，攻击提升10%。');
+    final baseAttack = find.textContaining('基础攻击力 500');
+    final secondary = find.textContaining('暴击率 20%');
+    final signature = find.text('散华专武');
+
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    expect(signature, findsOneWidget);
+    expect(find.text('测试四星迅刀'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('loadout-weapon-search')),
+      '散华',
+    );
+    await tester.pump();
+    expect(weapon, findsOneWidget);
+    expect(find.text('测试四星迅刀'), findsNothing);
+    expect(skillText, findsNothing);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(weapon));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(skillText, findsOneWidget);
+    expect(baseAttack, findsAtLeastNWidgets(2));
+    expect(secondary, findsAtLeastNWidgets(2));
+    expect(store.saved.loadouts, isEmpty);
+
+    await mouse.moveTo(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    expect(skillText, findsNothing);
+    await tester.tap(weapon);
+    await tester.pumpAndSettle();
+    expect(store.saved.loadouts.single.weaponId, 'test-sword');
+    expect(signature, findsOneWidget);
+    expect(skillText, findsNothing);
+
+    await mouse.moveTo(tester.getCenter(picker));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(skillText, findsOneWidget);
+    expect(baseAttack, findsAtLeastNWidgets(2));
+    expect(secondary, findsAtLeastNWidgets(2));
+    await mouse.removePointer();
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -10,6 +10,7 @@ class Weapon {
     required this.rarity,
     required this.attack,
     this.secondary,
+    this.signatureCharacterId,
   });
 
   final String id;
@@ -18,6 +19,7 @@ class Weapon {
   final int rarity;
   final double attack;
   final StatValue? secondary;
+  final int? signatureCharacterId;
 }
 
 class WeaponCatalog {
@@ -62,13 +64,20 @@ class WeaponCatalog {
               attack.isFinite &&
               attack > 0 &&
               !weapons.containsKey(id)) {
+        final fields = entry as Map<String, Object?>;
+        final signature = fields['signatureCharacterId'];
+        if (signature != null &&
+            (signature is! int || characterTypes[signature] != type)) {
+          throw FormatException('武器 $name 的专武角色无效');
+        }
         weapons[id] = Weapon(
           id: id,
           name: name,
           type: type,
           rarity: rarity,
           attack: attack.toDouble(),
-          secondary: _secondary((entry as Map<String, Object?>)['secondary']),
+          secondary: _secondary(fields['secondary']),
+          signatureCharacterId: signature as int?,
         );
       } else {
         throw const FormatException('武器图鉴含有无效或重复的武器');
