@@ -2,3 +2,12 @@ node_modules/
 dist/
 release/
 .DS_Store
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub/
+build/
+coverage/
+*.iml
+.idea/

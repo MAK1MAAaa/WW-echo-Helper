@@ -1,0 +1,358 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ww_echo_helper/data/library.dart';
+import 'package:ww_echo_helper/domain/scoring.dart';
+
+Map<String, Object?> echo(
+  String id, {
+  int cost = 3,
+  Map<String, Object?> overrides = const {},
+}) => {
+  'id': id,
+  'name': id,
+  'cost': cost,
+  'primary': cost == 4 ? '暴击' : '攻击%',
+  'mainValue': cost == 4 ? 22 : 30,
+  'secondaryValue': cost == 4 ? 150 : 100,
+  'sub': [
+    {'stat': '暴击', 'value': 8.1},
+  ],
+  ...overrides,
+};
+
+Map<String, Object?> backup({
+  List<Object?> echoes = const [],
+  List<Object?> loadouts = const [],
+  Map<String, Object?> settings = const {},
+}) => {
+  'format': Library.format,
+  'version': Library.version,
+  'echoes': echoes,
+  'loadouts': loadouts,
+  ...settings,
+};
+
+Map<String, Object?> loadout(List<Object?> slots) => {
+  'characterId': 1102,
+  'presetFile': 'calc.json',
+  'slots': slots,
+};
+
+Matcher formatError(String text) => isA<FormatException>().having(
+  (error) => error.message,
+  '错误原因',
+  contains(text),
+);
+
+void main() {
+  late EchoCatalog catalog;
+  setUpAll(() {
+    final text = File('data/loping151_builtin_weights.json').readAsStringSync();
+    catalog = EchoCatalog.fromJson(jsonDecode(text));
+  });
+
+  Library parse(Object? document) =>
+      Library.parse(jsonEncode(document), catalog);
+
+  test('读取带 BOM 的 Electron 备份，保留五个槽位及中文声骸', () {
+    final source = backup(
+      echoes: [
+        echo(
+          'a',
+          overrides: {'primary': '冷凝伤害加成', 'name': ' 散华样例 ', 'ignored': 1},
+        ),
+      ],
+      loadouts: [
+        loadout([null, 'a', null, null, null]),
+      ],
+    );
+    final parsed = Library.parse('\uFEFF${jsonEncode(source)}', catalog);
+    expect(parsed.echoes.single.name, '散华样例');
+    expect(parsed.echoes.single.primary, '冷凝伤害加成');
+    expect(parsed.loadouts.single.slots, [null, 'a', null, null, null]);
+    expect(
+      parsed.toJson(),
+      backup(
+        echoes: [
+          echo('a', overrides: {'primary': '冷凝伤害加成', 'name': '散华样例'}),
+        ],
+        loadouts: [
+          loadout([null, 'a', null, null, null]),
+        ],
+      ),
+    );
+  });
+
+  test('声骸校验主词条范围、副词条档位与重复词条', () {
+    final critical = {'stat': '暴击', 'value': 8.1};
+    expect(
+      () => parse(
+        backup(
+          echoes: [
+            echo('a', cost: 4, overrides: {'primary': '属性伤害加成'}),
+          ],
+        ),
+      ),
+      throwsA(formatError('主词条无效')),
+    );
+    expect(
+      () => parse(
+        backup(
+          echoes: [
+            echo('a', overrides: {'secondaryValue': -1}),
+          ],
+        ),
+      ),
+      throwsA(formatError('非负有限数')),
+    );
+    expect(
+      () => parse(
+        backup(
+          echoes: [
+            echo('a', overrides: {'mainValue': 40}),
+          ],
+        ),
+      ),
+      throwsA(formatError('超过该 COST 的满级值')),
+    );
+    expect(
+      () => parse(
+        backup(
+          echoes: [
+            echo(
+              'a',
+              overrides: {
+                'sub': [
+                  {'stat': '暴击', 'value': 9},
+                ],
+              },
+            ),
+          ],
+        ),
+      ),
+      throwsA(formatError('有效档位')),
+    );
+    expect(
+      () => parse(
+        backup(
+          echoes: [
+            echo(
+              'a',
+              overrides: {
+                'sub': [critical, critical],
+              },
+            ),
+          ],
+        ),
+      ),
+      throwsA(formatError('重复')),
+    );
+  });
+
+  test('拒绝无效 JSON、未知格式与 UTF-8 字节数超限', () {
+    expect(
+      () => Library.parse('broken', catalog),
+      throwsA(formatError('有效的 JSON')),
+    );
+    expect(
+      () => parse({...backup(), 'version': 2}),
+      throwsA(formatError('版本')),
+    );
+    final tooBig = '声' * 700000;
+    expect(
+      () => parse(
+        backup(
+          echoes: [
+            echo('a', overrides: {'name': tooBig}),
+          ],
+        ),
+      ),
+      throwsA(formatError('2 MiB')),
+    );
+    final oversized = Library(
+      echoes: [
+        Echo(
+          id: 'a',
+          name: tooBig,
+          cost: 4,
+          primary: '暴击',
+          mainValue: 22,
+          secondaryValue: 150,
+          sub: const [],
+        ),
+      ],
+    );
+    expect(oversized.serialize, throwsA(formatError('2 MiB')));
+  });
+
+  test('配装校验角色预设、槽位数及缺失或重复的声骸引用', () {
+    final echoes = [echo('a')];
+    expect(
+      () => parse(
+        backup(
+          echoes: echoes,
+          loadouts: [
+            loadout(['a']),
+          ],
+        ),
+      ),
+      throwsA(formatError('五个槽位')),
+    );
+    expect(
+      () => parse(
+        backup(
+          echoes: echoes,
+          loadouts: [
+            loadout(['missing', null, null, null, null]),
+          ],
+        ),
+      ),
+      throwsA(formatError('不存在的声骸')),
+    );
+    expect(
+      () => parse(
+        backup(
+          echoes: echoes,
+          loadouts: [
+            loadout(['a', 'a', null, null, null]),
+          ],
+        ),
+      ),
+      throwsA(formatError('重复装备')),
+    );
+    expect(
+      () => parse(
+        backup(
+          echoes: echoes,
+          loadouts: [
+            {
+              ...loadout(['a', null, null, null, null]),
+              'presetFile': 'missing.json',
+            },
+          ],
+        ),
+      ),
+      throwsA(formatError('未知角色或预设')),
+    );
+    expect(
+      () => parse(backup(echoes: [echo('a'), echo('a')])),
+      throwsA(formatError('重复')),
+    );
+  });
+
+  test('合并时按 ID 和角色预设覆盖，超出 12 COST 时保留原备份', () {
+    final base = parse(
+      backup(
+        echoes: [echo('a'), echo('b')],
+        loadouts: [
+          loadout(['a', null, null, null, null]),
+        ],
+      ),
+    );
+    final added = parse(
+      backup(
+        echoes: [echo('b', cost: 4), echo('c')],
+        loadouts: [
+          loadout(['b', 'c', null, null, null]),
+        ],
+      ),
+    );
+    final merged = base.merge(added, catalog);
+    expect(merged.echoes.map((item) => item.id), ['a', 'b', 'c']);
+    expect(merged.echoes[1].cost, 4);
+    expect(merged.loadouts.single.slots, ['b', 'c', null, null, null]);
+
+    final full = parse(
+      backup(
+        echoes: ['a', 'b', 'c', 'd'].map(echo).toList(),
+        loadouts: [
+          loadout(['a', 'b', 'c', 'd', null]),
+        ],
+      ),
+    );
+    final original = full.serialize();
+    final tooCostly = parse(backup(echoes: [echo('a', cost: 4)]));
+    expect(
+      () => full.merge(tooCostly, catalog),
+      throwsA(formatError('超过上限 12')),
+    );
+    expect(full.serialize(), original);
+  });
+
+  test('库存和档位单独合并，旧档可省略两者', () {
+    final old = parse(backup());
+    expect(old.toJson().containsKey('resourceInventory'), isFalse);
+    expect(old.toJson().containsKey('resourceMode'), isFalse);
+    final current = old.copyWith(
+      resourceMode: 'auto',
+      resourceInventory: const ResourceInventory(experience: 12000, tuners: 5),
+    );
+    expect(current.merge(old, catalog).toJson(), current.toJson());
+
+    final inventoryOnly = parse(
+      backup(
+        settings: {
+          'resourceInventory': {'experience': null, 'tuners': 0},
+        },
+      ),
+    );
+    final withInventory = current.merge(inventoryOnly, catalog);
+    expect(withInventory.resourceMode, 'auto');
+    expect(withInventory.resourceInventory?.toJson(), {
+      'experience': null,
+      'tuners': 0,
+    });
+
+    for (final mode in ['auto', 'experience', 'balanced', 'tuners']) {
+      final modeOnly = old.copyWith(resourceMode: mode);
+      final withMode = current.merge(modeOnly, catalog);
+      expect(withMode.resourceMode, mode);
+      expect(
+        withMode.resourceInventory?.toJson(),
+        current.resourceInventory?.toJson(),
+      );
+      expect(
+        Library.parse(withMode.serialize(), catalog).toJson(),
+        withMode.toJson(),
+      );
+    }
+  });
+
+  test('校验库存双字段、安全整数边界以及四个资源档位', () {
+    for (final inventory in [
+      null,
+      [],
+      {'experience': 1},
+      {'tuners': 1},
+      {'experience': '1', 'tuners': 0},
+      {'experience': -1, 'tuners': 0},
+      {'experience': 0, 'tuners': 0.5},
+      {'experience': 0, 'tuners': 9007199254740992},
+    ]) {
+      expect(
+        () => parse(backup(settings: {'resourceInventory': inventory})),
+        throwsA(formatError('背包')),
+      );
+    }
+    final largest = parse(
+      backup(
+        settings: {
+          'resourceInventory': {'experience': 9007199254740991, 'tuners': 0.0},
+        },
+      ),
+    );
+    expect(largest.resourceInventory?.toJson(), {
+      'experience': 9007199254740991,
+      'tuners': 0,
+    });
+
+    for (final mode in [null, 1200, '', 'manual', 'AUTO', {}]) {
+      expect(
+        () => parse(backup(settings: {'resourceMode': mode})),
+        throwsA(formatError('资源倾向')),
+      );
+    }
+  });
+}

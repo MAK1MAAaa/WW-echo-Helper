@@ -1,6 +1,6 @@
 # 声骸助手
 
-《鸣潮》离线桌面客户端，支持五星声骸的止损计算和单角色配装评分。
+《鸣潮》Flutter 离线桌面客户端，支持五星声骸的止损计算和单角色配装评分。应用使用 Dart，支持 macOS 和 Windows。
 
 ## 界面预览
 
@@ -15,26 +15,26 @@
 - **角色配装**　将自定义声骸存入声骸库，为每个角色预设装备最多五件声骸，总 COST 上限 12。每件满分 50，角色总分上限 250。
 - **跨端同步**　用窗口右上角的「导出 JSON」备份声骸、配装、背包余量和资源倾向。在另一台电脑导入时可合并或替换。合并时，同 ID 的声骸、同角色预设的配装和备份中的资源设置以导入文件为准。旧备份缺少的资源字段在合并时沿用本地值，替换时恢复默认。
 
-桌面端把声骸库、配装和资源设置保存在 Electron 的应用数据目录下，文件为 `library.json`。macOS 默认目录是 `~/Library/Application Support/WW Echo Helper/`，Windows 默认目录是 `%APPDATA%\WW Echo Helper\`。客户端运行和计算均可离线。
+桌面端把声骸库、配装和资源设置保存到 Flutter 的应用支持目录下，文件为 `ww_echo_helper/library.json`。首次运行会尝试从旧客户端的应用数据目录读取档案。也可在旧客户端导出 JSON，再用新版导入。客户端运行和计算均可离线。
 
 ## 从源码运行和打包
 
-需要 Node.js 22.12 或更新版本。安装、首次获取 Electron 运行时及打包依赖时需要联网。
+使用 Flutter 3.47 或以上版本。本项目在 Flutter 3.50.1 上通过以下检查。
 
 ```sh
-npm ci
-npm start
-npm test
+flutter pub get
+flutter analyze
+flutter test
 ```
 
-`npm run dev` 可在本机浏览器预览，浏览器数据随站点保存在当前浏览器配置中。桌面端与浏览器之间同样可以用 JSON 迁移。
+macOS 使用完整 Xcode 工具链，Windows 使用已安装「使用 C++ 的桌面开发」工作负载的 Visual Studio。使用 `flutter doctor -v` 检查本机环境。[macOS 环境配置](https://docs.flutter.dev/platform-integration/macos/setup) · [Windows 环境配置](https://docs.flutter.dev/platform-integration/windows/setup)
 
-| 平台 | 构建命令 | 产物 |
+| 平台 | 运行 | 发布构建 |
 | --- | --- | --- |
-| macOS | `npm run package:mac` | `release/` 中当前架构的 ZIP，解压后打开 `.app` |
-| Windows x64 | `npm run package:win` | `release/` 中的 ZIP，完整解压后运行 `WW Echo Helper.exe` |
+| macOS | `flutter run -d macos` | `flutter build macos --release`，应用位于 `build/macos/Build/Products/Release/` |
+| Windows x64 | `flutter run -d windows` | `flutter build windows --release`，分发时保留 `build/windows/x64/runner/Release/` 的完整目录 |
 
-macOS 包使用临时签名，Windows 包使用未签名的应用程序。两者均面向本地使用。
+面向 `main` 的 PR 会运行 [GitHub Actions 桌面构建](.github/workflows/desktop.yml)，生成 macOS Apple Silicon 和 Windows x64 的 ZIP。登录 GitHub 后可从构建结果的 Artifacts 区域下载。
 
 ## 计算依据
 
