@@ -447,7 +447,7 @@ class _HomeState extends State<_Home> {
     );
   }
 
-  Widget _page(String title, Widget body) => SingleChildScrollView(
+  Widget _page(Widget body) => SingleChildScrollView(
     padding: const EdgeInsets.fromLTRB(19, 11, 19, 16),
     child: Center(
       child: ConstrainedBox(
@@ -455,15 +455,6 @@ class _HomeState extends State<_Home> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 27,
-                fontWeight: FontWeight.bold,
-                height: 1.2,
-              ),
-            ),
-            const SizedBox(height: 9),
             if (_loadError case final error?) ...[
               Panel(
                 child: Text(
@@ -492,7 +483,6 @@ class _HomeState extends State<_Home> {
               sizing: StackFit.expand,
               children: [
                 _page(
-                  '声骸止损',
                   CalculatorPage(
                     catalog: widget.catalog,
                     library: _library,
@@ -519,7 +509,6 @@ class _HomeState extends State<_Home> {
                   ),
                 ),
                 _page(
-                  '角色配装',
                   CollectionPage(
                     catalog: widget.catalog,
                     encyclopedia: widget.encyclopedia,
@@ -535,7 +524,6 @@ class _HomeState extends State<_Home> {
                   ),
                 ),
                 _page(
-                  '声骸仓库',
                   EchoWarehousePage(
                     library: _library,
                     catalog: widget.catalog,

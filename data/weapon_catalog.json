@@ -117,6 +117,22 @@
       "21020107": "4f681b11a459d19269a848810af8c619f3a166b6136bfeb426fe6e3e6f9aac88",
       "21050116": "b632ec72cc3c2f6be3454bc1974fc85b5b7851c2be1811d8418143b6d1b8434c",
       "21030076": "8257f8606fe1d908ecbe1d6efd115f8848b4732490171d5c5b79da476e58a4d2"
+    },
+    "signatureSource": {
+      "file": "data/loping151_builtin_weights.json",
+      "field": "characters[].signature",
+      "url": "https://www.loping151.site/builtin",
+      "method": "按 3.8 内置显式专武字段整理，不采用评分用 limit_weapon；掣傀之手归吟霖，安可仅适用。四星、常驻五星和共生武装未标注专武。",
+      "referenceUrls": [
+        "https://wutheringwaves.kurogames.com/m/en/main/news/detail/846",
+        "https://wutheringwaves.kurogames.com/zh-tw/main/news/detail/1767",
+        "https://wutheringwaves.kurogames.com/zh-tw/main/news/detail/5340",
+        "https://mc.kurogames.com/main/news/detail/5569",
+        "https://mc.kurogames.com/main/news/detail/5723",
+        "https://wutheringwaves.gamearchive.fyi/zh-hans/weapon-pickup",
+        "https://mc.appfeng.com/weapon/21020046"
+      ],
+      "weaponCount": 41
     }
   },
   "characterTypes": {
@@ -203,7 +219,8 @@
       "secondary": {
         "stat": "暴击伤害",
         "value": 48.6
-      }
+      },
+      "signatureCharacterId": 1404
     },
     {
       "id": "21010026",
@@ -214,7 +231,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1304
     },
     {
       "id": "21010036",
@@ -225,7 +243,8 @@
       "secondary": {
         "stat": "暴击伤害",
         "value": 48.6
-      }
+      },
+      "signatureCharacterId": 1207
     },
     {
       "id": "21010045",
@@ -247,7 +266,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 12.15
-      }
+      },
+      "signatureCharacterId": 1306
     },
     {
       "id": "21010056",
@@ -258,7 +278,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 36.0
-      }
+      },
+      "signatureCharacterId": 1508
     },
     {
       "id": "21010066",
@@ -269,7 +290,8 @@
       "secondary": {
         "stat": "共鸣效率",
         "value": 77.04
-      }
+      },
+      "signatureCharacterId": 1209
     },
     {
       "id": "21010076",
@@ -280,7 +302,8 @@
       "secondary": {
         "stat": "生命%",
         "value": 72.23
-      }
+      },
+      "signatureCharacterId": 1212
     },
     {
       "id": "21010024",
@@ -390,7 +413,8 @@
       "secondary": {
         "stat": "暴击伤害",
         "value": 48.6
-      }
+      },
+      "signatureCharacterId": 1205
     },
     {
       "id": "21020026",
@@ -401,7 +425,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1603
     },
     {
       "id": "21020036",
@@ -412,7 +437,8 @@
       "secondary": {
         "stat": "共鸣效率",
         "value": 77.04
-      }
+      },
+      "signatureCharacterId": 1206
     },
     {
       "id": "21020045",
@@ -434,7 +460,8 @@
       "secondary": {
         "stat": "共鸣效率",
         "value": 38.88
-      }
+      },
+      "signatureCharacterId": 1406
     },
     {
       "id": "21020056",
@@ -445,7 +472,8 @@
       "secondary": {
         "stat": "生命%",
         "value": 72.23
-      }
+      },
+      "signatureCharacterId": 1409
     },
     {
       "id": "21020066",
@@ -456,7 +484,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1411
     },
     {
       "id": "21020076",
@@ -467,7 +496,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1210
     },
     {
       "id": "21020086",
@@ -478,7 +508,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1108
     },
     {
       "id": "21020096",
@@ -489,7 +520,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1610
     },
     {
       "id": "21020106",
@@ -500,7 +532,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 36.0
-      }
+      },
+      "signatureCharacterId": 1413
     },
     {
       "id": "21020107",
@@ -511,7 +544,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1312
     },
     {
       "id": "21020017",
@@ -632,7 +666,8 @@
       "secondary": {
         "stat": "暴击伤害",
         "value": 72.0
-      }
+      },
+      "signatureCharacterId": 1107
     },
     {
       "id": "21030026",
@@ -643,7 +678,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 36.0
-      }
+      },
+      "signatureCharacterId": 1407
     },
     {
       "id": "21030036",
@@ -654,7 +690,8 @@
       "secondary": {
         "stat": "暴击伤害",
         "value": 48.6
-      }
+      },
+      "signatureCharacterId": 1208
     },
     {
       "id": "21030045",
@@ -676,7 +713,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1509
     },
     {
       "id": "21030056",
@@ -687,7 +725,8 @@
       "secondary": {
         "stat": "暴击伤害",
         "value": 48.6
-      }
+      },
+      "signatureCharacterId": 1511
     },
     {
       "id": "21030066",
@@ -698,7 +737,8 @@
       "secondary": {
         "stat": "暴击伤害",
         "value": 72.0
-      }
+      },
+      "signatureCharacterId": 1308
     },
     {
       "id": "21030076",
@@ -709,7 +749,8 @@
       "secondary": {
         "stat": "共鸣效率",
         "value": 77.04
-      }
+      },
+      "signatureCharacterId": 1512
     },
     {
       "id": "21030024",
@@ -819,7 +860,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1305
     },
     {
       "id": "21040026",
@@ -830,7 +872,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1606
     },
     {
       "id": "21040036",
@@ -841,7 +884,8 @@
       "secondary": {
         "stat": "暴击伤害",
         "value": 48.6
-      }
+      },
+      "signatureCharacterId": 1507
     },
     {
       "id": "21040045",
@@ -863,7 +907,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 36.0
-      }
+      },
+      "signatureCharacterId": 1410
     },
     {
       "id": "21040056",
@@ -874,7 +919,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1510
     },
     {
       "id": "21040066",
@@ -885,7 +931,8 @@
       "secondary": {
         "stat": "暴击伤害",
         "value": 48.6
-      }
+      },
+      "signatureCharacterId": 1412
     },
     {
       "id": "21040024",
@@ -995,7 +1042,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 36.0
-      }
+      },
+      "signatureCharacterId": 1302
     },
     {
       "id": "21050026",
@@ -1006,7 +1054,8 @@
       "secondary": {
         "stat": "暴击伤害",
         "value": 72.0
-      }
+      },
+      "signatureCharacterId": 1105
     },
     {
       "id": "21050036",
@@ -1017,7 +1066,8 @@
       "secondary": {
         "stat": "共鸣效率",
         "value": 77.04
-      }
+      },
+      "signatureCharacterId": 1505
     },
     {
       "id": "21050045",
@@ -1039,7 +1089,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 36.0
-      }
+      },
+      "signatureCharacterId": 1506
     },
     {
       "id": "21050056",
@@ -1050,7 +1101,8 @@
       "secondary": {
         "stat": "暴击伤害",
         "value": 72.0
-      }
+      },
+      "signatureCharacterId": 1607
     },
     {
       "id": "21050066",
@@ -1061,7 +1113,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1608
     },
     {
       "id": "21050076",
@@ -1072,7 +1125,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 36.0
-      }
+      },
+      "signatureCharacterId": 1211
     },
     {
       "id": "21050086",
@@ -1083,7 +1137,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1109
     },
     {
       "id": "21050096",
@@ -1094,7 +1149,8 @@
       "secondary": {
         "stat": "共鸣效率",
         "value": 77.04
-      }
+      },
+      "signatureCharacterId": 1110
     },
     {
       "id": "21050116",
@@ -1105,7 +1161,8 @@
       "secondary": {
         "stat": "暴击",
         "value": 24.3
-      }
+      },
+      "signatureCharacterId": 1311
     },
     {
       "id": "21050017",

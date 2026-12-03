@@ -40,5 +40,28 @@ void main() {
     expect(signature.attack, 587.5);
     expect(signature.secondary?.stat, '暴击');
     expect(signature.secondary?.value, 24.3);
+    final characterNames = {
+      for (final role in scoring.characters) role.id: role.name,
+    };
+    final signatures = catalog.byId.values.where(
+      (weapon) => weapon.signatureCharacterId != null,
+    );
+    expect(signatures, hasLength(41));
+    expect(
+      signatures.every(
+        (weapon) => characterNames.containsKey(weapon.signatureCharacterId),
+      ),
+      isTrue,
+    );
+    expect(characterNames[signature.signatureCharacterId], '心');
+    expect(
+      characterNames[catalog.byId['21030076']!.signatureCharacterId],
+      '莉莉',
+    );
+    expect(
+      characterNames[catalog.byId['21050016']!.signatureCharacterId],
+      '吟霖',
+    );
+    expect(catalog.byId['21020015']!.signatureCharacterId, isNull);
   });
 }

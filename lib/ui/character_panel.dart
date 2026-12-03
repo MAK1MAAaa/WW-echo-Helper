@@ -25,11 +25,13 @@ class CharacterPanelView extends StatefulWidget {
   const CharacterPanelView({
     super.key,
     required this.character,
+    required this.preset,
     required this.panel,
     required this.effects,
   });
 
   final Character character;
+  final ScoringPreset preset;
   final CharacterPanel? panel;
   final List<LoadoutEffectOwner> effects;
 
@@ -79,6 +81,10 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
         for (final stat in preview.byStat.keys)
           if (!stat.endsWith('%')) stat,
     };
+    final highlightedStats = {
+      for (final stat in displayStats)
+        if (_hasRatingWeight(widget.preset, stat, character.attr)) stat,
+    };
     final sources = {
       if (preview != null)
         for (final amounts in preview.byStat.values) ...amounts.keys,
@@ -88,26 +94,32 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionHeading(
-            '角色面板',
-            trailing: Wrap(
-              spacing: 5,
-              children: [
-                OutlinedButton(
-                  key: const ValueKey('loadout-effects'),
-                  onPressed: _openEffects,
-                  child: const Text('技能与套装'),
-                ),
-                if (stats != null)
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Text('${character.name} · ${character.attr} · Lv.90 · 满技能'),
+              Wrap(
+                spacing: 5,
+                runSpacing: 4,
+                children: [
                   OutlinedButton(
-                    key: const ValueKey('character-panel-details'),
-                    onPressed: () => _showDetails(context, stats, preview!),
-                    child: const Text('属性明细'),
+                    key: const ValueKey('loadout-effects'),
+                    onPressed: _openEffects,
+                    child: const Text('技能与套装'),
                   ),
-              ],
-            ),
+                  if (stats != null)
+                    OutlinedButton(
+                      key: const ValueKey('character-panel-details'),
+                      onPressed: () => _showDetails(context, stats, preview!),
+                      child: const Text('属性明细'),
+                    ),
+                ],
+              ),
+            ],
           ),
-          Text('${character.name} · ${character.attr} · Lv.90 · 满技能'),
           const SizedBox(height: 8),
           if (stats == null)
             const Text('暂无该角色的属性数据', style: TextStyle(color: muted))
@@ -121,7 +133,14 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                     Expanded(
                       child: Text(
                         _statLabel(stat),
-                        style: const TextStyle(color: muted, fontSize: 12),
+                        key: ValueKey('character-panel-label-$stat'),
+                        style: highlightedStats.contains(stat)
+                            ? const TextStyle(
+                                color: accent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              )
+                            : const TextStyle(color: muted, fontSize: 12),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -137,7 +156,7 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                             _valueText(stat, stats.total[stat] ?? 0),
                             key: ValueKey('character-panel-total-$stat'),
                             style: TextStyle(
-                              color: stat == '暴击' || stat == '暴击伤害'
+                              color: highlightedStats.contains(stat)
                                   ? accent
                                   : lightText,
                               fontWeight: FontWeight.w700,
@@ -345,6 +364,22 @@ String _statLabel(String stat) => switch (stat) {
   '属性伤害加成' => '未指定元素伤害加成',
   _ => statTitle(stat),
 };
+
+bool _hasRatingWeight(ScoringPreset preset, String stat, String attr) {
+  final relatedStats = [
+    stat,
+    if (stat == '生命' || stat == '攻击' || stat == '防御') '$stat%',
+  ];
+  return relatedStats.any(
+    (key) =>
+        subStatWeight(preset, key) > 0 ||
+        costs.any(
+          (cost) =>
+              getMainMax(cost, key) != null &&
+              mainStatWeight(preset, cost, key, attr: attr) > 0,
+        ),
+  );
+}
 
 String _valueText(String stat, double? value) {
   if (value == null) return '—';

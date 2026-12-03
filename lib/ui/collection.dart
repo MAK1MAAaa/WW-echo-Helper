@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/echo_encyclopedia.dart';
@@ -83,11 +84,22 @@ class CollectionPage extends StatelessWidget {
   SlotTarget _slot(int index) =>
       (characterId: character.id, presetFile: preset.file, index: index);
 
+  String? _signatureOwner(Weapon weapon) {
+    final ownerId = weapon.signatureCharacterId;
+    if (ownerId == null) return null;
+    return catalog.characters
+        .where((role) => role.id == ownerId)
+        .firstOrNull
+        ?.name;
+  }
+
   Future<void> _chooseWeapon(BuildContext context, String? currentId) async {
     final weaponId = await showWeaponPicker(
       context,
       weapons: weapons.forCharacter(character.id),
       selectedId: currentId,
+      signatureOwner: _signatureOwner,
+      skills: loadoutEffects.weapons,
     );
     if (!context.mounted || weaponId == null || weaponId == currentId) return;
     await onMutate((current) {
@@ -139,6 +151,24 @@ class CollectionPage extends StatelessWidget {
     final setNames = {
       for (final echo in library.echoes) echo.id: _setName(echo),
     };
+    final signatureOwner = weapon == null ? null : _signatureOwner(weapon);
+    final weaponButton = OutlinedButton(
+      key: const ValueKey('loadout-weapon-picker'),
+      onPressed: !canEdit || (weaponType == null && loadout?.weaponId == null)
+          ? null
+          : () => _chooseWeapon(context, loadout?.weaponId),
+      child: Row(
+        children: [
+          Expanded(
+            child: weapon == null
+                ? Text(loadout?.weaponId != null ? '已保存的武器不可用' : '选择武器')
+                : WeaponName(weapon: weapon, signatureOwner: signatureOwner),
+          ),
+          const SizedBox(width: 6),
+          const Icon(Icons.swap_horiz, size: 16),
+        ],
+      ),
+    );
     final characterColumn = Column(
       key: const ValueKey('loadout-character-column'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -155,32 +185,27 @@ class CollectionPage extends StatelessWidget {
                 onChanged: onSelectionChanged,
               ),
               const SizedBox(height: 12),
-              SectionHeading(weaponType == null ? '武器' : '武器 · $weaponType'),
-              OutlinedButton(
-                key: const ValueKey('loadout-weapon-picker'),
-                onPressed:
-                    !canEdit ||
-                        (weaponType == null && loadout?.weaponId == null)
-                    ? null
-                    : () => _chooseWeapon(context, loadout?.weaponId),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        weapon?.name ??
-                            (loadout?.weaponId != null ? '已保存的武器不可用' : '选择武器'),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.swap_horiz, size: 16),
-                  ],
-                ),
+              Text(
+                weaponType == null ? '武器' : '武器 · $weaponType',
+                style: const TextStyle(color: muted, fontSize: 11),
               ),
-              if (weapon != null) ...[
-                const SizedBox(height: 7),
-                WeaponStatsLine(weapon: weapon),
-              ],
+              const SizedBox(height: 4),
+              if (weapon == null)
+                weaponButton
+              else
+                WeaponHoverPreview(
+                  weapon: weapon,
+                  signatureOwner: signatureOwner,
+                  skills: loadoutEffects.weapons[weapon.id] ?? const [],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      weaponButton,
+                      const SizedBox(height: 7),
+                      WeaponStatsLine(weapon: weapon),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
@@ -188,6 +213,7 @@ class CollectionPage extends StatelessWidget {
         CharacterPanelView(
           key: ValueKey((character.id, preset.file)),
           character: character,
+          preset: preset,
           effects: effects,
           panel: stats == null
               ? null
@@ -197,53 +223,47 @@ class CollectionPage extends StatelessWidget {
     );
     final echoColumn = Panel(
       key: const ValueKey('loadout-echo-column'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SectionHeading('已装备声骸'),
-          _LoadoutGrid([
-            _LoadoutTotal(
-              total: total,
-              usedCost: usedCost,
-              equippedCount: equipped.whereType<Echo>().length,
-            ),
-            for (final (index, echo) in equipped.indexed)
-              _EchoSlot(
-                index: index,
-                echo: echo,
-                score: total.entries[index],
-                setNames: setNames,
-                preset: preset,
-                attr: character.attr,
-                choices: [
-                  for (final item in library.echoes)
-                    if ((item.id == echo?.id || !slotIds.contains(item.id)) &&
-                        usedCost - (echo?.cost ?? 0) + item.cost <= 12)
-                      item,
-                ],
-                canEdit: canEdit,
-                onPreview: echo == null
-                    ? null
-                    : () => showEchoPreview(
-                        context,
-                        characterName: character.name,
-                        slot: index + 1,
-                        echo: echo,
-                        score: total.entries[index],
-                        setName: setNames[echo.id],
-                        effects: [
-                          ?echoEffects[echo.id],
-                          ?setEffects[encyclopedia.setOf(echo)?.id],
-                        ],
-                        preset: preset,
-                        attr: character.attr,
-                      ),
-                onEquip: (id) =>
-                    onMutate((current) => equipEcho(current, _slot(index), id)),
-              ),
-          ]),
-        ],
-      ),
+      child: _LoadoutGrid([
+        _LoadoutTotal(
+          total: total,
+          usedCost: usedCost,
+          equippedCount: equipped.whereType<Echo>().length,
+        ),
+        for (final (index, echo) in equipped.indexed)
+          _EchoSlot(
+            index: index,
+            echo: echo,
+            score: total.entries[index],
+            setNames: setNames,
+            preset: preset,
+            attr: character.attr,
+            choices: [
+              for (final item in library.echoes)
+                if ((item.id == echo?.id || !slotIds.contains(item.id)) &&
+                    usedCost - (echo?.cost ?? 0) + item.cost <= 12)
+                  item,
+            ],
+            canEdit: canEdit,
+            onPreview: echo == null
+                ? null
+                : () => showEchoPreview(
+                    context,
+                    characterName: character.name,
+                    slot: index + 1,
+                    echo: echo,
+                    score: total.entries[index],
+                    setName: setNames[echo.id],
+                    effects: [
+                      ?echoEffects[echo.id],
+                      ?setEffects[encyclopedia.setOf(echo)?.id],
+                    ],
+                    preset: preset,
+                    attr: character.attr,
+                  ),
+            onEquip: (id) =>
+                onMutate((current) => equipEcho(current, _slot(index), id)),
+          ),
+      ]),
     );
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -253,7 +273,7 @@ class CollectionPage extends StatelessWidget {
             children: [characterColumn, const SizedBox(height: 10), echoColumn],
           );
         }
-        final characterWidth = (constraints.maxWidth * .31).clamp(268.0, 342.0);
+        final characterWidth = (constraints.maxWidth * .38).clamp(310.0, 420.0);
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -267,6 +287,9 @@ class CollectionPage extends StatelessWidget {
   }
 }
 
+const _loadoutColumns = 3;
+const _loadoutCardGap = 8.0;
+
 class _LoadoutGrid extends StatelessWidget {
   const _LoadoutGrid(this.cards);
 
@@ -275,21 +298,14 @@ class _LoadoutGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      const columns = 3;
-      const gap = 8.0;
       final textScale = MediaQuery.textScalerOf(context).scale(13) / 13;
-      final minimumWidth = columns * 154.0 * textScale + (columns - 1) * gap;
+      final minimumWidth =
+          _loadoutColumns * 144.0 * textScale +
+          (_loadoutColumns - 1) * _loadoutCardGap;
       final grid = SizedBox(
         width: math.max(minimumWidth, constraints.maxWidth),
-        child: GridView.count(
-          primary: false,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
-          crossAxisCount: columns,
-          mainAxisSpacing: gap,
-          crossAxisSpacing: gap,
-          mainAxisExtent: 74 + 216 * textScale,
+        child: _LoadoutCards(
+          minimumCardHeight: 70 + 234 * textScale,
           children: cards,
         ),
       );
@@ -298,6 +314,95 @@ class _LoadoutGrid extends StatelessWidget {
           : grid;
     },
   );
+}
+
+class _LoadoutCards extends MultiChildRenderObjectWidget {
+  const _LoadoutCards({
+    required this.minimumCardHeight,
+    required super.children,
+  });
+
+  final double minimumCardHeight;
+
+  @override
+  _RenderLoadoutCards createRenderObject(BuildContext context) =>
+      _RenderLoadoutCards(minimumCardHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderLoadoutCards renderObject,
+  ) {
+    renderObject.minimumCardHeight = minimumCardHeight;
+  }
+}
+
+class _LoadoutCardParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderLoadoutCards extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _LoadoutCardParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _LoadoutCardParentData> {
+  _RenderLoadoutCards(this._minimumCardHeight);
+
+  double _minimumCardHeight;
+
+  set minimumCardHeight(double value) {
+    if (_minimumCardHeight == value) return;
+    _minimumCardHeight = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _LoadoutCardParentData) {
+      child.parentData = _LoadoutCardParentData();
+    }
+  }
+
+  Size _cardSize(double width) {
+    final cardWidth =
+        (width - (_loadoutColumns - 1) * _loadoutCardGap) / _loadoutColumns;
+    var cardHeight = _minimumCardHeight;
+    // 两行使用同一个内容高度，词条换行时整组卡片一起增高。
+    for (final child in getChildrenAsList()) {
+      cardHeight = math.max(cardHeight, child.getMaxIntrinsicHeight(cardWidth));
+    }
+    return Size(cardWidth, cardHeight.ceilToDouble());
+  }
+
+  Size _gridSize(BoxConstraints constraints, Size card) {
+    final rows = (childCount / _loadoutColumns).ceil();
+    final height = rows * card.height + math.max(0, rows - 1) * _loadoutCardGap;
+    return constraints.constrain(Size(constraints.maxWidth, height));
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _gridSize(constraints, _cardSize(constraints.maxWidth));
+
+  @override
+  void performLayout() {
+    final card = _cardSize(constraints.maxWidth);
+    size = _gridSize(constraints, card);
+    final cardConstraints = BoxConstraints.tight(card);
+    for (final (index, child) in getChildrenAsList().indexed) {
+      child.layout(cardConstraints);
+      final data = child.parentData! as _LoadoutCardParentData;
+      data.offset = Offset(
+        (index % _loadoutColumns) * (card.width + _loadoutCardGap),
+        (index ~/ _loadoutColumns) * (card.height + _loadoutCardGap),
+      );
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 class _LoadoutTotal extends StatelessWidget {
@@ -403,8 +508,8 @@ class _EchoSlot extends StatelessWidget {
                       style: const TextStyle(color: muted),
                     ),
                   )
-                : SingleChildScrollView(
-                    primary: false,
+                : Align(
+                    alignment: Alignment.topCenter,
                     child: Tooltip(
                       message: '预览槽位 ${index + 1} 的声骸',
                       child: InkWell(
