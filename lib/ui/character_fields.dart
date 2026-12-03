@@ -1,0 +1,194 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../domain/scoring.dart';
+import 'components.dart';
+
+class CharacterFields extends StatelessWidget {
+  const CharacterFields({
+    super.key,
+    required this.catalog,
+    required this.character,
+    required this.preset,
+    required this.onChanged,
+    this.characterKey,
+    this.presetKey,
+  });
+
+  final EchoCatalog catalog;
+  final Character character;
+  final ScoringPreset preset;
+  final void Function(Character, ScoringPreset) onChanged;
+  final Key? characterKey;
+  final Key? presetKey;
+
+  Future<void> _pickCharacter(BuildContext context) async {
+    final selected = await showDialog<Character>(
+      context: context,
+      builder: (context) => _CharacterPicker(
+        characters: catalog.characters,
+        selectedId: character.id,
+      ),
+    );
+    if (!context.mounted || selected == null || selected.id == character.id) {
+      return;
+    }
+    onChanged(selected, selected.presets.first);
+  }
+
+  @override
+  Widget build(BuildContext context) => GridFields([
+    FieldLabel(
+      '角色',
+      SizedBox(
+        height: 34,
+        child: OutlinedButton(
+          key: characterKey,
+          onPressed: () => _pickCharacter(context),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${character.name} · ${character.attr}',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(Icons.search, size: 16),
+            ],
+          ),
+        ),
+      ),
+    ),
+    FieldLabel(
+      '评分预设',
+      CompactSelect<String>(
+        key: presetKey,
+        value: preset.file,
+        choices: {
+          for (final option in character.presets) option.file: option.name,
+        },
+        onChanged: (file) => onChanged(
+          character,
+          character.presets.firstWhere((item) => item.file == file),
+        ),
+      ),
+    ),
+  ]);
+}
+
+class _CharacterPicker extends StatefulWidget {
+  const _CharacterPicker({required this.characters, required this.selectedId});
+
+  final List<Character> characters;
+  final int selectedId;
+
+  @override
+  State<_CharacterPicker> createState() => _CharacterPickerState();
+}
+
+class _CharacterPickerState extends State<_CharacterPicker> {
+  final _search = TextEditingController();
+  String _attribute = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _search.text.trim().toLowerCase();
+    final terms = query.split(RegExp(r'\s+'));
+    final matches = [
+      for (final character in widget.characters)
+        if ((_attribute.isEmpty || character.attr == _attribute) &&
+            terms.every(
+              (term) =>
+                  character.name.toLowerCase().contains(term) ||
+                  character.attr.contains(term),
+            ))
+          character,
+    ];
+    return AlertDialog(
+      title: const Text('选择角色'),
+      content: SizedBox(
+        width: 400,
+        height: (MediaQuery.sizeOf(context).height * .5).clamp(110, 350),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('character-search'),
+                    controller: _search,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: '搜索角色',
+                      prefixIcon: const Icon(Icons.search, size: 16),
+                      suffixIcon: _search.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: '清除搜索',
+                              icon: const Icon(Icons.close, size: 16),
+                              onPressed: () => setState(_search.clear),
+                            ),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (value) {
+                      if (matches.isNotEmpty &&
+                          (value.trim().isNotEmpty || matches.length == 1)) {
+                        Navigator.of(context).pop(matches.first);
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 106,
+                  child: CompactSelect<String>(
+                    key: const ValueKey('character-attribute-filter'),
+                    value: _attribute,
+                    choices: {
+                      '': '全部属性',
+                      for (final character in widget.characters)
+                        character.attr: character.attr,
+                    },
+                    onChanged: (value) => setState(() => _attribute = value),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: matches.isEmpty
+                  ? const Center(child: Text('未找到匹配的角色'))
+                  : ListView.builder(
+                      key: ValueKey((query, _attribute)),
+                      itemCount: matches.length,
+                      itemBuilder: (context, index) {
+                        final character = matches[index];
+                        return ListTile(
+                          key: ValueKey('character-${character.id}'),
+                          dense: true,
+                          selected: character.id == widget.selectedId,
+                          title: Text(character.name),
+                          trailing: Text(character.attr),
+                          onTap: () => Navigator.of(context).pop(character),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+      ],
+    );
+  }
+}

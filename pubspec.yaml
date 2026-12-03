@@ -23,3 +23,6 @@ flutter:
   uses-material-design: true
   assets:
     - data/loping151_builtin_weights.json
+    - data/echo_catalog.json
+    - data/character_stats.json
+    - data/weapon_catalog.json

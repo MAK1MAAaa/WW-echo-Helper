@@ -1,21 +1,26 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/echo_encyclopedia.dart';
 import '../domain/echo_rolls.dart';
 import '../domain/scoring.dart';
 import 'components.dart';
+import 'echo_catalog_picker.dart';
 
 const _elements = ['冷凝', '热熔', '导电', '气动', '衍射', '湮灭'];
+const _statMenuHeight = 648.0;
 
 class EchoDraft {
-  const EchoDraft({
+  const EchoDraft._({
     required this.cost,
     required this.primary,
-    this.mainText = '',
-    this.secondaryText = '',
     this.sub = const [],
-  });
+    double? savedMain,
+    double? savedSecondary,
+  }) : _savedMain = savedMain,
+       _savedSecondary = savedSecondary;
 
-  factory EchoDraft.forCost(int cost, String attr) => EchoDraft(
+  factory EchoDraft.forCost(int cost, String attr) => EchoDraft._(
     cost: cost,
     primary: switch (cost) {
       4 => '暴击',
@@ -24,57 +29,44 @@ class EchoDraft {
     },
   );
 
-  factory EchoDraft.fromEcho(Echo echo) => EchoDraft(
+  factory EchoDraft.fromEcho(Echo echo) => EchoDraft._(
     cost: echo.cost,
     primary: echo.primary,
-    mainText: numericText(echo.mainValue),
-    secondaryText: numericText(echo.secondaryValue),
+    savedMain: echo.mainValue,
+    savedSecondary: echo.secondaryValue,
     sub: echo.sub,
   );
 
   final int cost;
   final String primary;
-  final String mainText;
-  final String secondaryText;
   final List<StatValue> sub;
+  final double? _savedMain;
+  final double? _savedSecondary;
 
-  EchoDraft copyWith({
-    String? primary,
-    String? mainText,
-    String? secondaryText,
-    List<StatValue>? sub,
-  }) => EchoDraft(
-    cost: cost,
-    primary: primary ?? this.primary,
-    mainText: mainText ?? this.mainText,
-    secondaryText: secondaryText ?? this.secondaryText,
-    sub: sub ?? this.sub,
-  );
-
-  List<StatValue>? get enteredMain {
-    final maximum = getMainStats(cost, primary);
-    final first = mainText.isEmpty
-        ? maximum[0].value
-        : double.tryParse(mainText);
-    final second = secondaryText.isEmpty
-        ? maximum[1].value
-        : double.tryParse(secondaryText);
-    if (first == null ||
-        second == null ||
-        !first.isFinite ||
-        !second.isFinite ||
-        first < 0 ||
-        first > maximum[0].value ||
-        second < 0 ||
-        second > maximum[1].value) {
-      return null;
-    }
-    return [StatValue(primary, first), StatValue(maximum[1].stat, second)];
+  EchoDraft copyWith({String? primary, List<StatValue>? sub}) {
+    final stat = primary ?? this.primary;
+    final sameStat = stat == this.primary;
+    // 只改其他内容时保留旧存档的实际数值，首次录入或变更词条使用满级值。
+    return EchoDraft._(
+      cost: cost,
+      primary: stat,
+      sub: sub ?? this.sub,
+      savedMain: sameStat ? _savedMain : null,
+      savedSecondary: sameStat ? _savedSecondary : null,
+    );
   }
 
-  Echo toEcho(String id, String name) {
+  List<StatValue> get enteredMain =>
+      getMainStats(cost, primary, _savedMain, _savedSecondary);
+
+  Echo toEcho(
+    String id,
+    String name, {
+    String? catalogId,
+    String? setId,
+    String? setName,
+  }) {
     final main = enteredMain;
-    if (main == null) throw const FormatException('请输入有效的主词条数值');
     return Echo(
       id: id,
       name: name.trim(),
@@ -83,6 +75,9 @@ class EchoDraft {
       mainValue: main[0].value,
       secondaryValue: main[1].value,
       sub: sub,
+      catalogId: catalogId,
+      setId: setId,
+      setName: setName,
     );
   }
 }
@@ -94,12 +89,16 @@ class EchoFields extends StatelessWidget {
     required this.attr,
     required this.onChanged,
     this.maxCost = 4,
+    this.lockedCost = false,
+    this.preset,
   });
 
   final EchoDraft draft;
   final String attr;
   final ValueChanged<EchoDraft> onChanged;
   final int maxCost;
+  final bool lockedCost;
+  final ScoringPreset? preset;
 
   Map<String, String> get _primaryChoices => {
     for (final stat in mainStats[draft.cost]!)
@@ -116,31 +115,116 @@ class EchoFields extends StatelessWidget {
     onChanged(draft.copyWith(sub: updated));
   }
 
-  Widget _mainValue({
-    required String label,
-    required StatValue maximum,
-    required String value,
-    required Key inputKey,
-    required ValueChanged<String> onChange,
-  }) => FieldLabel(
-    label,
-    TextFormField(
-      key: inputKey,
-      initialValue: value,
-      style: const TextStyle(fontSize: 12),
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [decimalInput],
-      decoration: InputDecoration(
-        hintText: '满级 ${numericText(maximum.value)}',
-        suffixText: isFlatStat(maximum.stat) ? null : '%',
+  bool _matchesMain(String stat) {
+    final rule = preset;
+    return rule != null &&
+        mainStatWeight(rule, draft.cost, stat, attr: attr) > 0;
+  }
+
+  Widget _highlight(Widget child, bool matches) => matches
+      ? DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: Border.all(color: accent),
+            borderRadius: BorderRadius.circular(7),
+          ),
+          child: child,
+        )
+      : child;
+
+  Widget _subRow(int index, StatValue value, Set<String> used) {
+    final tiers = substatRolls[value.stat]!;
+    final rule = preset;
+    final matches = rule != null && subStatWeight(rule, value.stat) > 0;
+    void select(double number) =>
+        _replaceSub(index, StatValue(value.stat, number));
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Listener(
+        key: ValueKey('echo-sub-row-$index'),
+        behavior: HitTestBehavior.opaque,
+        onPointerSignal: (event) {
+          if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
+          GestureBinding.instance.pointerSignalResolver.register(event, (
+            signal,
+          ) {
+            // 数值切换占用本次滚轮，页面和父级滚动区不再响应。
+            signal.respond(allowPlatformDefault: false);
+            final current = tiers.indexWhere(
+              (tier) => tier.value == value.value,
+            );
+            final direction = event.scrollDelta.dy < 0 ? 1 : -1;
+            final next = (current + direction).clamp(0, tiers.length - 1);
+            if (next != current) select(tiers[next].value);
+          });
+        },
+        child: Row(
+          children: [
+            SizedBox(
+              width: 32,
+              child: Text(
+                '+${(index + 1) * 5}',
+                style: TextStyle(color: matches ? accent : muted),
+              ),
+            ),
+            Expanded(
+              child: _highlight(
+                CompactSelect(
+                  key: ValueKey('echo-sub-stat-$index'),
+                  value: value.stat,
+                  menuMaxHeight: _statMenuHeight,
+                  choices: {
+                    for (final stat in substatRolls.keys)
+                      if (stat == value.stat || !used.contains(stat))
+                        stat: statTitle(stat),
+                  },
+                  onChanged: (stat) => _replaceSub(
+                    index,
+                    StatValue(stat, substatRolls[stat]!.first.value),
+                  ),
+                ),
+                matches,
+              ),
+            ),
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 82,
+              child: _highlight(
+                CompactSelect(
+                  key: ValueKey('echo-sub-value-$index'),
+                  value: value.value,
+                  menuMaxHeight: _statMenuHeight,
+                  choices: {
+                    for (final tier in tiers)
+                      tier.value: statText(StatValue(value.stat, tier.value)),
+                  },
+                  onChanged: select,
+                ),
+                matches,
+              ),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: '移除第 ${index + 1} 条副词条',
+              icon: const Icon(Icons.close, size: 16),
+              constraints: const BoxConstraints.tightFor(width: 30, height: 32),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              onPressed: () => onChanged(
+                draft.copyWith(sub: [...draft.sub]..removeAt(index)),
+              ),
+            ),
+          ],
+        ),
       ),
-      onChanged: onChange,
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final maximum = getMainStats(draft.cost, draft.primary);
+    final main = draft.enteredMain;
+    final secondary = main[1];
     final used = draft.sub.map((value) => value.stat).toSet();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -155,7 +239,8 @@ class EchoFields extends StatelessWidget {
                   label: Text('${cost}C'),
                   selected: cost == draft.cost,
                   showCheckmark: false,
-                  onSelected: cost > maxCost
+                  onSelected:
+                      cost > maxCost || (lockedCost && cost != draft.cost)
                       ? null
                       : (_) {
                           if (cost != draft.cost) {
@@ -173,88 +258,41 @@ class EchoFields extends StatelessWidget {
         ),
         GridFields([
           FieldLabel(
-            '第一主词条',
-            CompactSelect(
-              value: draft.primary,
-              choices: _primaryChoices,
-              onChanged: (stat) =>
-                  onChanged(draft.copyWith(primary: stat, mainText: '')),
+            '第一主词条 · ${statText(main.first)}',
+            _highlight(
+              CompactSelect(
+                key: const ValueKey('echo-main-stat'),
+                value: draft.primary,
+                menuMaxHeight: _statMenuHeight,
+                choices: _primaryChoices,
+                onChanged: (stat) => onChanged(draft.copyWith(primary: stat)),
+              ),
+              _matchesMain(draft.primary),
             ),
           ),
-          _mainValue(
-            label: '第一条当前数值',
-            maximum: maximum[0],
-            value: draft.mainText,
-            inputKey: ValueKey('main-${draft.cost}-${draft.primary}'),
-            onChange: (value) => onChanged(draft.copyWith(mainText: value)),
-          ),
-          _mainValue(
-            label: '第二条 · ${statTitle(maximum[1].stat)}',
-            maximum: maximum[1],
-            value: draft.secondaryText,
-            inputKey: ValueKey('secondary-${draft.cost}'),
-            onChange: (value) =>
-                onChanged(draft.copyWith(secondaryText: value)),
+          FieldLabel(
+            '固定主词条',
+            Container(
+              height: 34,
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 9),
+              decoration: BoxDecoration(
+                color: fieldColor,
+                border: Border.all(
+                  color: _matchesMain(secondary.stat) ? accent : lineColor,
+                ),
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Text(
+                '${statTitle(secondary.stat)} ${statText(secondary)}',
+              ),
+            ),
           ),
         ]),
         const SizedBox(height: 10),
         SectionHeading('已开副词条', trailing: Text('${draft.sub.length} / 5')),
         for (final (index, value) in draft.sub.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 32,
-                  child: Text(
-                    '+${(index + 1) * 5}',
-                    style: const TextStyle(color: accent),
-                  ),
-                ),
-                Expanded(
-                  child: CompactSelect(
-                    value: value.stat,
-                    choices: {
-                      for (final stat in substatRolls.keys)
-                        if (stat == value.stat || !used.contains(stat))
-                          stat: statTitle(stat),
-                    },
-                    onChanged: (stat) => _replaceSub(
-                      index,
-                      StatValue(stat, substatRolls[stat]!.first.value),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                SizedBox(
-                  width: 82,
-                  child: CompactSelect(
-                    value: value.value,
-                    choices: {
-                      for (final roll in substatRolls[value.stat]!)
-                        roll.value: statText(StatValue(value.stat, roll.value)),
-                    },
-                    onChanged: (number) =>
-                        _replaceSub(index, StatValue(value.stat, number)),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  tooltip: '移除第 ${index + 1} 条副词条',
-                  icon: const Icon(Icons.close, size: 16),
-                  constraints: const BoxConstraints.tightFor(
-                    width: 30,
-                    height: 32,
-                  ),
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => onChanged(
-                    draft.copyWith(sub: [...draft.sub]..removeAt(index)),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _subRow(index, value, used),
         if (draft.sub.length < 5)
           OutlinedButton.icon(
             onPressed: () {
@@ -290,19 +328,21 @@ Future<EchoEditResult?> showEchoEditor(
   BuildContext context, {
   required String id,
   required String attr,
+  required EchoEncyclopedia encyclopedia,
+  ScoringPreset? preset,
   EchoDraft? initial,
   Echo? existing,
   int maxCost = 4,
-  bool equip = false,
 }) => showDialog<EchoEditResult>(
   context: context,
   builder: (_) => _EchoEditor(
     id: id,
     attr: attr,
+    encyclopedia: encyclopedia,
+    preset: preset,
     initial: initial,
     existing: existing,
     maxCost: maxCost,
-    equip: equip,
   ),
 );
 
@@ -310,18 +350,20 @@ class _EchoEditor extends StatefulWidget {
   const _EchoEditor({
     required this.id,
     required this.attr,
+    required this.encyclopedia,
+    required this.preset,
     required this.initial,
     required this.existing,
     required this.maxCost,
-    required this.equip,
   });
 
   final String id;
   final String attr;
+  final EchoEncyclopedia encyclopedia;
+  final ScoringPreset? preset;
   final EchoDraft? initial;
   final Echo? existing;
   final int maxCost;
-  final bool equip;
 
   @override
   State<_EchoEditor> createState() => _EchoEditorState();
@@ -330,6 +372,22 @@ class _EchoEditor extends StatefulWidget {
 class _EchoEditorState extends State<_EchoEditor> {
   late EchoDraft _draft;
   late final TextEditingController _name;
+  String? _catalogId;
+  String? _setId;
+  String? _setName;
+
+  EchoSpecies? get _species => widget.encyclopedia.echoesById[_catalogId];
+
+  Map<String, String> get _setChoices {
+    final sets = widget.encyclopedia.sets;
+    final eligible = _species?.setIds ?? sets.keys;
+    return {
+      '': '未选择',
+      for (final id in eligible) id: sets[id]!.name,
+      if (_setId != null && !eligible.contains(_setId))
+        _setId!: sets[_setId]?.name ?? _setName ?? _setId!,
+    };
+  }
 
   @override
   void initState() {
@@ -343,6 +401,43 @@ class _EchoEditorState extends State<_EchoEditor> {
                 widget.attr,
               );
     _name = TextEditingController(text: existing?.name ?? '');
+    _catalogId = existing?.catalogId;
+    _setId = existing?.setId;
+    _setName = widget.encyclopedia.sets[_setId]?.name ?? existing?.setName;
+  }
+
+  void _setSonata(String? id) {
+    _setId = id;
+    _setName = widget.encyclopedia.sets[id]?.name;
+  }
+
+  Future<void> _chooseSpecies() async {
+    final choice = await showEchoCatalogPicker(
+      context,
+      encyclopedia: widget.encyclopedia,
+      maxCost: widget.maxCost,
+      selected: _species,
+    );
+    if (!mounted || choice == null) return;
+    final species = choice.species;
+    final filteredSet = choice.setId;
+    setState(() {
+      if (_catalogId != species.id || _name.text.trim().isEmpty) {
+        syncController(_name, species.name);
+      }
+      _catalogId = species.id;
+      if (_draft.cost != species.cost) {
+        _draft = EchoDraft.forCost(
+          species.cost,
+          widget.attr,
+        ).copyWith(sub: _draft.sub);
+      }
+      if (filteredSet != null && species.setIds.contains(filteredSet)) {
+        _setSonata(filteredSet);
+      } else if (!species.setIds.contains(_setId)) {
+        _setSonata(species.setIds.singleOrNull);
+      }
+    });
   }
 
   @override
@@ -375,37 +470,67 @@ class _EchoEditorState extends State<_EchoEditor> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(
-      widget.existing != null
-          ? '编辑声骸'
-          : widget.equip
-          ? '新建并装备声骸'
-          : '新建声骸',
-    ),
+    insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+    titlePadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+    contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
+    title: Text(widget.existing != null ? '编辑声骸' : '新建声骸'),
     content: SizedBox(
-      width: 520,
+      width: 640,
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            FieldLabel(
-              '声骸名称',
-              TextField(
-                controller: _name,
-                autofocus: true,
-                maxLength: 80,
-                decoration: const InputDecoration(
-                  hintText: '选填',
-                  counterText: '',
+            GridFields([
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: FieldLabel(
+                      '声骸名称',
+                      TextField(
+                        controller: _name,
+                        autofocus: true,
+                        maxLength: 80,
+                        decoration: const InputDecoration(
+                          hintText: '选填',
+                          counterText: '',
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: _chooseSpecies,
+                    icon: const Icon(Icons.menu_book_outlined, size: 15),
+                    label: const Text('从图鉴选择'),
+                  ),
+                  if (_catalogId != null)
+                    IconButton(
+                      tooltip: '取消关联图鉴条目',
+                      onPressed: () => setState(() => _catalogId = null),
+                      icon: const Icon(Icons.link_off, size: 17),
+                    ),
+                ],
+              ),
+              FieldLabel(
+                '合鸣套装',
+                CompactSelect<String>(
+                  key: const ValueKey('echo-editor-set'),
+                  value: _setId ?? '',
+                  choices: _setChoices,
+                  onChanged: (id) =>
+                      setState(() => _setSonata(id.isEmpty ? null : id)),
                 ),
               ),
-            ),
+            ], minimumWidth: 256),
             const Divider(),
             EchoFields(
               draft: _draft,
               attr: widget.attr,
+              preset: widget.preset,
               maxCost: widget.maxCost,
+              lockedCost: _catalogId != null,
               onChanged: (draft) => setState(() => _draft = draft),
             ),
           ],
@@ -420,13 +545,19 @@ class _EchoEditorState extends State<_EchoEditor> {
         child: const Text('取消'),
       ),
       FilledButton(
-        onPressed: _draft.enteredMain == null
-            ? null
-            : () => Navigator.pop(
-                context,
-                EchoEditResult.save(_draft.toEcho(widget.id, _name.text)),
-              ),
-        child: Text(widget.equip ? '保存并装备' : '保存声骸'),
+        onPressed: () => Navigator.pop(
+          context,
+          EchoEditResult.save(
+            _draft.toEcho(
+              widget.id,
+              _name.text,
+              catalogId: _catalogId,
+              setId: _setId,
+              setName: _setName,
+            ),
+          ),
+        ),
+        child: const Text('保存声骸'),
       ),
     ],
   );

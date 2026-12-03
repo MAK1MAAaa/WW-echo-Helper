@@ -1,0 +1,239 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../domain/scoring.dart';
+import 'components.dart';
+import 'echo_preview.dart';
+
+class EchoInventoryView extends StatefulWidget {
+  const EchoInventoryView({
+    super.key,
+    required this.echoes,
+    required this.character,
+    required this.preset,
+    this.onEdit,
+    this.onSelect,
+    this.selectedId,
+    this.trailing,
+  });
+
+  final List<Echo> echoes;
+  final Character character;
+  final ScoringPreset preset;
+  final ValueChanged<Echo>? onEdit;
+  final ValueChanged<Echo>? onSelect;
+  final String? selectedId;
+  final Widget? trailing;
+
+  @override
+  State<EchoInventoryView> createState() => _EchoInventoryViewState();
+}
+
+class _EchoInventoryViewState extends State<EchoInventoryView> {
+  final _search = TextEditingController();
+  String _set = '';
+  int _cost = 0;
+  String _main = '';
+  bool _descending = false;
+  late Map<String, String> _setNamesById;
+  late Map<String, String> _setChoices;
+  late Map<int, String> _costChoices;
+  late Map<String, String> _mainChoices;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshChoices();
+  }
+
+  @override
+  void didUpdateWidget(EchoInventoryView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.echoes != widget.echoes) _refreshChoices();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  String _setKey(Echo echo) {
+    final name = _setNamesById[echo.setId] ?? echo.setName;
+    if (name != null) return 'name:$name';
+    if (echo.setId case final id?) return 'id:$id';
+    return 'unset';
+  }
+
+  void _refreshChoices() {
+    final echoes = widget.echoes;
+    _setNamesById = {
+      for (final echo in echoes)
+        if (echo.setId != null && echo.setName != null)
+          echo.setId!: echo.setName!,
+    };
+    _setChoices = {
+      '': '全部套装',
+      for (final echo in echoes)
+        _setKey(echo):
+            _setNamesById[echo.setId] ?? echo.setName ?? echo.setId ?? '未选套装',
+    };
+    final knownCosts = echoes.map((echo) => echo.cost).toSet();
+    _costChoices = {
+      0: '全部 COST',
+      for (final cost in costs)
+        if (knownCosts.contains(cost)) cost: '${cost}C',
+    };
+    _mainChoices = {
+      '': '全部主词条',
+      for (final echo in echoes) echo.primary: statTitle(echo.primary),
+    };
+    if (!_setChoices.containsKey(_set)) _set = '';
+    if (!_costChoices.containsKey(_cost)) _cost = 0;
+    if (!_mainChoices.containsKey(_main)) _main = '';
+  }
+
+  void _clearFilters() => setState(() {
+    _search.clear();
+    _set = '';
+    _cost = 0;
+    _main = '';
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final echoes = widget.echoes;
+    final query = _search.text.trim().toLowerCase();
+    final hasFilters =
+        query.isNotEmpty || _set.isNotEmpty || _cost != 0 || _main.isNotEmpty;
+    final rows = [
+      for (final (index, echo) in echoes.indexed)
+        if ((_set.isEmpty || _setKey(echo) == _set) &&
+            (_cost == 0 || echo.cost == _cost) &&
+            (_main.isEmpty || echo.primary == _main) &&
+            echoTitle(echo).toLowerCase().contains(query))
+          (
+            index: index,
+            echo: echo,
+            score: scoreSavedEcho(widget.preset, echo, widget.character.attr),
+          ),
+    ];
+    if (_descending) {
+      rows.sort((left, right) {
+        final order = right.score.score.compareTo(left.score.score);
+        return order == 0 ? left.index.compareTo(right.index) : order;
+      });
+    }
+    final count = hasFilters
+        ? '${rows.length} / ${echoes.length}'
+        : '${echoes.length}';
+    final onEdit = widget.onEdit;
+    final onSelect = widget.onSelect;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeading('已存声骸 · $count', trailing: widget.trailing),
+        if (echoes.isEmpty)
+          const _InventoryEmpty('声骸仓库为空')
+        else ...[
+          GridFields([
+            FieldLabel(
+              '名称',
+              TextField(
+                key: const ValueKey('warehouse-search'),
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                style: const TextStyle(fontSize: 12),
+                decoration: const InputDecoration(
+                  hintText: '搜索声骸名称',
+                  prefixIcon: Icon(Icons.search, size: 16),
+                  prefixIconConstraints: BoxConstraints(minWidth: 30),
+                ),
+              ),
+            ),
+            FieldLabel(
+              '合鸣套装',
+              CompactSelect<String>(
+                key: const ValueKey('warehouse-set'),
+                value: _set,
+                choices: _setChoices,
+                onChanged: (value) => setState(() => _set = value),
+              ),
+            ),
+            FieldLabel(
+              'COST',
+              CompactSelect<int>(
+                key: const ValueKey('warehouse-cost'),
+                value: _cost,
+                choices: _costChoices,
+                onChanged: (value) => setState(() => _cost = value),
+              ),
+            ),
+            FieldLabel(
+              '主词条',
+              CompactSelect<String>(
+                key: const ValueKey('warehouse-main'),
+                value: _main,
+                choices: _mainChoices,
+                onChanged: (value) => setState(() => _main = value),
+              ),
+            ),
+            FieldLabel(
+              '排序',
+              CompactSelect<bool>(
+                key: const ValueKey('warehouse-sort'),
+                value: _descending,
+                choices: const {false: '入库顺序', true: '评分从高到低'},
+                onChanged: (value) => setState(() => _descending = value),
+              ),
+            ),
+          ], minimumWidth: 135),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '评分 · ${widget.character.name} · ${widget.preset.name}',
+                  style: const TextStyle(color: muted),
+                ),
+              ),
+              if (hasFilters)
+                TextButton(onPressed: _clearFilters, child: const Text('清除筛选')),
+            ],
+          ),
+          const SizedBox(height: 7),
+          if (rows.isEmpty)
+            const _InventoryEmpty('没有符合条件的声骸')
+          else
+            GridFields([
+              for (final row in rows)
+                EchoSummaryCard(
+                  key: ValueKey('warehouse-echo-${row.echo.id}'),
+                  selected: row.echo.id == widget.selectedId,
+                  echo: row.echo,
+                  score: row.score,
+                  preset: widget.preset,
+                  attr: widget.character.attr,
+                  onEdit: onEdit == null ? null : () => onEdit(row.echo),
+                  onSelect: onSelect == null ? null : () => onSelect(row.echo),
+                ),
+            ], minimumWidth: 205),
+        ],
+      ],
+    );
+  }
+}
+
+class _InventoryEmpty extends StatelessWidget {
+  const _InventoryEmpty(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 22),
+    child: Center(
+      child: Text(message, style: const TextStyle(color: muted)),
+    ),
+  );
+}

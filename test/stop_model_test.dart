@@ -75,6 +75,20 @@ void main() {
     expect(result.recoverTuners, 12);
   });
 
+  test('重开成本随已开词条保持一致，权重改变后重新计算', () {
+    final weights = {'暴击': 1.0};
+    final fresh = analyzeCrit(weights: weights);
+    final partial = analyzeCrit(weights: weights, opened: neutral);
+    expect(partial.restartCost, fresh.restartCost);
+    expect(fresh.probability, closeTo(5 / 13, 1e-10));
+    expect(partial.probability, closeTo(1 / 9, 1e-10));
+
+    weights['暴击'] = 0.8;
+    final updated = analyzeCrit(weights: weights, opened: neutral);
+    expect(updated.probability, lessThan(partial.probability));
+    expect(updated.restartCost, greaterThan(partial.restartCost!));
+  });
+
   test('同一条件下，偏重经验和偏重调谐器可得到不同建议', () {
     final experience = analyzeCrit(
       opened: neutral,

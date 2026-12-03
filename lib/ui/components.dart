@@ -130,11 +130,13 @@ class CompactSelect<T> extends StatelessWidget {
     required this.value,
     required this.choices,
     required this.onChanged,
+    this.menuMaxHeight = 380,
   });
 
   final T value;
   final Map<T, String> choices;
   final ValueChanged<T>? onChanged;
+  final double menuMaxHeight;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -151,7 +153,7 @@ class CompactSelect<T> extends StatelessWidget {
         isExpanded: true,
         isDense: true,
         dropdownColor: panelColor,
-        menuMaxHeight: 380,
+        menuMaxHeight: menuMaxHeight,
         style: Theme.of(context).textTheme.bodyMedium
             ?.copyWith(color: lightText, fontSize: 12),
         items: [
@@ -255,52 +257,6 @@ void syncController(TextEditingController controller, String text) {
     text: text,
     selection: TextSelection.collapsed(offset: text.length),
   );
-}
-
-class CharacterFields extends StatelessWidget {
-  const CharacterFields({
-    super.key,
-    required this.catalog,
-    required this.character,
-    required this.preset,
-    required this.onChanged,
-  });
-
-  final EchoCatalog catalog;
-  final Character character;
-  final ScoringPreset preset;
-  final void Function(Character, ScoringPreset) onChanged;
-
-  @override
-  Widget build(BuildContext context) => GridFields([
-    FieldLabel(
-      '角色',
-      CompactSelect(
-        value: character.id,
-        choices: {
-          for (final option in catalog.characters)
-            option.id: '${option.name} · ${option.attr}',
-        },
-        onChanged: (id) {
-          final option = catalog.characters.firstWhere((item) => item.id == id);
-          onChanged(option, option.presets.first);
-        },
-      ),
-    ),
-    FieldLabel(
-      '评分预设',
-      CompactSelect(
-        value: preset.file,
-        choices: {
-          for (final option in character.presets) option.file: option.name,
-        },
-        onChanged: (file) => onChanged(
-          character,
-          character.presets.firstWhere((item) => item.file == file),
-        ),
-      ),
-    ),
-  ]);
 }
 
 Character initialCharacter(EchoCatalog catalog) =>

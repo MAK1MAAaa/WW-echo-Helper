@@ -72,6 +72,7 @@ void main() {
     expect(parsed.echoes.single.name, '散华样例');
     expect(parsed.echoes.single.primary, '冷凝伤害加成');
     expect(parsed.loadouts.single.slots, [null, 'a', null, null, null]);
+    expect(parsed.loadouts.single.weaponId, isNull);
     expect(
       parsed.toJson(),
       backup(
@@ -83,6 +84,101 @@ void main() {
         ],
       ),
     );
+  });
+
+  test('仅有武器的配装可往返保存其他版本的武器 ID', () {
+    final emptySlots = loadout([null, null, null, null, null]);
+    const unknownWeapon = 'future-atlas-weapon';
+    final parsed = parse(
+      backup(
+        loadouts: [
+          {...emptySlots, 'weaponId': ' $unknownWeapon '},
+        ],
+      ),
+    );
+
+    expect(parsed.loadouts.single.weaponId, unknownWeapon);
+    final restored = Library.parse(parsed.serialize(), catalog);
+    expect(
+      restored.toJson(),
+      backup(
+        loadouts: [
+          {...emptySlots, 'weaponId': unknownWeapon},
+        ],
+      ),
+    );
+    expect(
+      parse(
+        backup(
+          loadouts: [
+            {...emptySlots, 'weaponId': null},
+          ],
+        ),
+      ).toJson(),
+      backup(loadouts: [emptySlots]),
+    );
+    for (final invalid in [42, ' \t', {}]) {
+      expect(
+        () => parse(
+          backup(
+            loadouts: [
+              {...emptySlots, 'weaponId': invalid},
+            ],
+          ),
+        ),
+        throwsA(formatError('武器 ID')),
+      );
+    }
+  });
+
+  test('合并时仅覆盖对应角色预设的武器选择', () {
+    final emptySlots = loadout([null, null, null, null, null]);
+    final first = {...emptySlots, 'characterId': 1109};
+    final second = {...first, 'presetFile': 'calc-phantom.json'};
+    final base = parse(
+      backup(
+        loadouts: [
+          {...first, 'weaponId': 'weapon-a'},
+          {...second, 'weaponId': 'weapon-b'},
+        ],
+      ),
+    );
+    final imported = parse(
+      backup(
+        loadouts: [
+          {...first, 'weaponId': 'weapon-c'},
+        ],
+      ),
+    );
+    final merged = base.merge(imported, catalog);
+    expect(merged.loadouts.map((item) => item.weaponId), [
+      'weapon-c',
+      'weapon-b',
+    ]);
+
+    final legacy = parse(backup(loadouts: [first]));
+    expect(
+      merged.merge(legacy, catalog).loadouts.map((item) => item.weaponId),
+      [null, 'weapon-b'],
+    );
+  });
+
+  test('导入和合并可保留其他图鉴版本的声骸与套装', () {
+    final older = parse(backup(echoes: [echo('a')]));
+    final incomingDocument = backup(
+      echoes: [
+        echo(
+          'a',
+          overrides: {
+            'catalogId': 'another-version-echo',
+            'setId': 'another-version-set',
+            'setName': '新套装',
+          },
+        ),
+      ],
+    );
+    final merged = older.merge(parse(incomingDocument), catalog);
+    expect(parse(jsonDecode(merged.serialize())).toJson(), incomingDocument);
   });
 
   test('声骸校验主词条范围、副词条档位与重复词条', () {
