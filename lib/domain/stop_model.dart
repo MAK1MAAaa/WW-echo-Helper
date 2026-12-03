@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'echo_rolls.dart';
 import 'scoring.dart';
@@ -67,14 +68,15 @@ class StopResult {
 }
 
 typedef _WeightedRoll = ({double raw, double probability});
-typedef _TailMass = ({double raw, double tail});
+typedef _TaggedRoll = ({int bit, double raw, double probability});
+typedef _Tail = ({Float64List raw, Float64List mass});
 typedef _DrawState = ({
   int count,
   List<int> remaining,
   double low,
   double high,
   List<double> max,
-  List<_TailMass>? tail,
+  _Tail? tail,
 });
 typedef _Passes = bool Function(double raw);
 typedef _PolicyOutcome = ({double net, double success});
@@ -89,6 +91,21 @@ typedef _Draw = ({
   double Function(double raw) score,
   _DrawTree tree,
 });
+typedef _RestartParameters = (
+  double mainRaw,
+  double maxScore,
+  double target,
+  bool strictTarget,
+  double experienceWeight,
+  double tunerWeight,
+  double replacementCost,
+);
+typedef _Restart = ({double probability, double? benefit});
+
+// The fresh attempt depends on the target and setup, not the opened substats.
+// Retain only the latest setup so an ongoing refinement can reuse that work.
+({_RestartParameters parameters, List<double> weights, _Restart result})?
+_lastRestart;
 
 void _checkNumber(double value, String label) {
   if (!value.isFinite || value < 0) {
@@ -122,36 +139,100 @@ List<_WeightedRoll> _distribution(String stat, double weight) {
   ];
 }
 
-List<_TailMass> _addTailMass(List<List<_WeightedRoll>> sets) {
-  final rolls = sets.expand((items) => items).toList();
-  // Match the original stable sort when several substats give the same score.
+List<_TaggedRoll> _sortRolls(List<List<_WeightedRoll>> sets) {
+  final rolls = [
+    for (final (index, set) in sets.indexed)
+      for (final roll in set)
+        (bit: 1 << index, raw: roll.raw, probability: roll.probability),
+  ];
+  // Equal contributions keep their original order for probability accumulation.
   final indices = List.generate(rolls.length, (index) => index)
     ..sort((a, b) {
       final order = rolls[a].raw.compareTo(rolls[b].raw);
       return order != 0 ? order : a.compareTo(b);
     });
-  double mass = 0;
-  final tails = <_TailMass>[];
-  for (final index in indices.reversed) {
-    final roll = rolls[index];
-    mass += roll.probability / sets.length;
-    tails.add((raw: roll.raw, tail: math.min(1.0, mass)));
-  }
-  return tails.reversed.toList(growable: false);
+  return [for (final index in indices) rolls[index]];
 }
 
-double _tailProbability(List<_TailMass> options, double raw, _Passes passes) {
-  var low = 0;
-  var high = options.length;
+_Tail _addTailMass(List<_TaggedRoll> sortedRolls, int mask, int remaining) {
+  final included = [
+    for (final roll in sortedRolls)
+      if (mask & roll.bit == 0) roll,
+  ];
+  final raw = Float64List(included.length);
+  final mass = Float64List(included.length);
+  var tail = 0.0;
+  for (var index = included.length - 1; index >= 0; index--) {
+    final roll = included[index];
+    tail += roll.probability / remaining;
+    raw[index] = roll.raw;
+    mass[index] = math.min(1.0, tail);
+  }
+  return (raw: raw, mass: mass);
+}
+
+_Passes _rawTarget(double maxScore, double target, {required bool strict}) {
+  bool passes(double score) => strict ? score > target : score >= target;
+  if (passes(0)) return (_) => true;
+  if (!passes(50)) return (_) => false;
+
+  // Find the first display bucket that qualifies, including the jump to 50.
+  var first = 1;
+  var last = 4996;
+  while (first < last) {
+    final middle = (first + last) ~/ 2;
+    if (passes(middle / 100)) {
+      last = middle;
+    } else {
+      first = middle + 1;
+    }
+  }
+  final edge = (first / 5000) * maxScore;
+  // Around the edge, evaluate the display calculation in its original order.
+  final margin = edge * (_doubleEpsilon * 8) + double.minPositive * 8;
+  final lower = edge - margin;
+  final upper = edge + margin;
+  return (raw) =>
+      raw < lower ? false : raw > upper || passes(displayScore(raw, maxScore));
+}
+
+double _tailProbability(
+  _Tail options,
+  double raw,
+  _Passes passes, {
+  int? qualifyingLastIndex,
+}) {
+  final raws = options.raw;
+  final last = qualifyingLastIndex ?? raws.length - 1;
+  if (last < 0 || !passes(raw + raws[last])) return 0;
+  if (passes(raw + raws.first)) return 1;
+  // The endpoints above establish that an interior boundary exists.
+  var low = 1;
+  var high = last;
   while (low < high) {
     final middle = (low + high) ~/ 2;
-    if (passes(raw + options[middle].raw)) {
+    if (passes(raw + raws[middle])) {
       high = middle;
     } else {
       low = middle + 1;
     }
   }
-  return low < options.length ? options[low].tail : 0;
+  return options.mass[low];
+}
+
+int _lastAffordableRoll(_Tail options, double cost, double benefit) {
+  if (!(cost < benefit)) return -1;
+  var first = 1;
+  var last = options.mass.length;
+  while (first < last) {
+    final middle = (first + last) ~/ 2;
+    if (cost < benefit * options.mass[middle]) {
+      first = middle + 1;
+    } else {
+      last = middle;
+    }
+  }
+  return first - 1;
 }
 
 class _DrawTree {
@@ -161,6 +242,7 @@ class _DrawTree {
           .toList(growable: false);
 
   final List<List<_WeightedRoll>> _rolls;
+  late final _sortedRolls = _sortRolls(_rolls);
   // A draw mask can index these small tables directly. Many masks share low
   // bits, which makes a hash map much slower for the repeated traversals.
   final _states = List<_DrawState?>.filled(_maskCount, null);
@@ -186,7 +268,7 @@ class _DrawTree {
       high: max.fold(0.0, (sum, raw) => sum + raw),
       max: max,
       tail: needed == 1
-          ? _addTailMass(remaining.map((index) => _rolls[index]).toList())
+          ? _addTailMass(_sortedRolls, mask, remaining.length)
           : null,
     );
   }
@@ -202,9 +284,7 @@ class _DrawTree {
 
       // Close calls use the original draw order and the current score rounding.
       final high = raw + state.high;
-      final margin = state.tail != null
-          ? 0.0
-          : high * _doubleEpsilon * (_slots + 2);
+      final margin = high * _doubleEpsilon * (_slots + 2);
       if (!passes(high + margin)) return -1;
       if (passes(math.max(0.0, raw + state.low - margin))) return 1;
       return 0;
@@ -212,10 +292,10 @@ class _DrawTree {
 
     double probability(int mask, double raw) {
       final state = getState(mask);
-      final outcome = getOutcome(state, raw);
-      if (outcome != 0) return outcome > 0 ? 1 : 0;
       final tail = state.tail;
       if (tail != null) return _tailProbability(tail, raw, passes);
+      final outcome = getOutcome(state, raw);
+      if (outcome != 0) return outcome > 0 ? 1 : 0;
 
       final cache = probabilityCache[mask] ??= <double, double>{};
       final known = cache[raw];
@@ -238,7 +318,11 @@ class _DrawTree {
         _maskCount,
         null,
       );
+      // At the last slot the decision depends only on its tail probability.
+      // Find the lowest worthwhile probability once for each remaining pool.
+      final lastAffordableRoll = Int16List(_maskCount);
       const abandon = (net: 0.0, success: 0.0);
+      final lastCost = netCosts[_slots] - netCosts[_slots - 1];
       late final _Policy decide;
 
       _PolicyOutcome keepOpening(
@@ -248,16 +332,16 @@ class _DrawTree {
         int? knownOutcome,
       ]) {
         final state = knownState ?? getState(mask);
+        final tail = state.tail;
+        if (tail != null) {
+          return (net: lastCost, success: _tailProbability(tail, raw, passes));
+        }
         final outcome = knownOutcome ?? getOutcome(state, raw);
         final nextCost = netCosts[state.count + 1] - netCosts[state.count];
         if (outcome > 0) {
           return (net: netCosts[_slots] - netCosts[state.count], success: 1);
         }
         if (outcome < 0) return (net: nextCost, success: 0);
-        final tail = state.tail;
-        if (tail != null) {
-          return (net: nextCost, success: _tailProbability(tail, raw, passes));
-        }
 
         double net = 0;
         double success = 0;
@@ -277,11 +361,25 @@ class _DrawTree {
 
       decide = (mask, raw) {
         final state = getState(mask);
+        final tail = state.tail;
+        if (tail != null) {
+          var marker = lastAffordableRoll[mask];
+          if (marker == 0) {
+            marker = _lastAffordableRoll(tail, lastCost, benefit) + 2;
+            lastAffordableRoll[mask] = marker;
+          }
+          final success = _tailProbability(
+            tail,
+            raw,
+            passes,
+            qualifyingLastIndex: marker - 2,
+          );
+          return success == 0 ? abandon : (net: lastCost, success: success);
+        }
         final outcome = getOutcome(state, raw);
         if (outcome < 0) return abandon;
 
-        // One remaining opening is evaluated with a precomputed tail distribution.
-        if (state.tail != null || outcome > 0) {
+        if (outcome > 0) {
           final continuation = keepOpening(mask, raw, state, outcome);
           return continuation.net < benefit * continuation.success
               ? continuation
@@ -318,21 +416,52 @@ double _getBestRaw(double raw, List<double> remaining) {
   return best;
 }
 
+_Restart _findRestart(
+  _Traversal traversal,
+  List<double> netCosts,
+  StopInput input,
+) {
+  final parameters = (
+    input.mainRaw,
+    input.maxScore,
+    input.target,
+    input.strictTarget,
+    input.experienceWeight,
+    input.tunerWeight,
+    input.replacementCost,
+  );
+  final weights = [for (final stat in _stats) input.weights[stat] ?? 0.0];
+  final previous = _lastRestart;
+  if (previous != null &&
+      previous.parameters == parameters &&
+      weights.indexed.every((item) => item.$2 == previous.weights[item.$1])) {
+    return previous.result;
+  }
+  final probability = traversal.probability(0, input.mainRaw);
+  final result = (
+    probability: probability,
+    benefit: probability == 0
+        ? null
+        : _findRestartBenefit(traversal, netCosts, input, probability),
+  );
+  _lastRestart = (parameters: parameters, weights: weights, result: result);
+  return result;
+}
+
 double _findRestartBenefit(
   _Traversal traversal,
-  double mainRaw,
   List<double> netCosts,
-  double replacementCost,
+  StopInput input,
   double probability,
 ) {
   // Failed attempts recover resources. A successful attempt forfeits its refund,
   // adding the same constant to each policy's cost per success. Updating the
   // benefit to the chosen Bellman policy's net / success solves the renewal cost.
-  var benefit = (replacementCost + netCosts[_slots]) / probability;
+  var benefit = (input.replacementCost + netCosts[_slots]) / probability;
   for (var iteration = 0; iteration < 64; iteration++) {
     if (!benefit.isFinite) throw RangeError('新胚子的期望成本超出计算范围');
-    final fresh = traversal.policy(benefit, netCosts)(0, mainRaw);
-    final next = (replacementCost + fresh.net) / fresh.success;
+    final fresh = traversal.policy(benefit, netCosts)(0, input.mainRaw);
+    final next = (input.replacementCost + fresh.net) / fresh.success;
     if ((benefit - next).abs() <= math.max(1.0, benefit) * 1e-11) return next;
     benefit = next;
   }
@@ -390,7 +519,7 @@ List<double> compareCompletion({
   return [
     for (final benchmark in benchmarkScores)
       draw.tree
-          .newTraversal((value) => draw.score(value) > benchmark)
+          .newTraversal(_rawTarget(maxScore, benchmark, strict: true))
           .probability(draw.mask, draw.raw),
   ];
 }
@@ -457,13 +586,8 @@ StopResult analyzeStop(StopInput input) {
   if (stage == _slots) return result('complete', 'fully-tuned', probability: 1);
 
   final traversal = draw.tree.newTraversal(
-    (value) => meetsTarget(draw.score(value)),
+    _rawTarget(input.maxScore, target, strict: input.strictTarget),
   );
-  final probability = traversal.probability(draw.mask, draw.raw);
-  final freshProbability = traversal.probability(0, input.mainRaw);
-  if (freshProbability == 0) {
-    return result('continue', 'no-replacement-path', probability: probability);
-  }
 
   double refund(int level, int count) =>
       experienceLevels[level] * _experienceRefund * experienceWeight +
@@ -480,13 +604,14 @@ StopResult analyzeStop(StopInput input) {
       }, growable: false);
 
   final freshNetCosts = netCostsAt(0);
-  final benefit = _findRestartBenefit(
-    traversal,
-    input.mainRaw,
-    freshNetCosts,
-    replacementCost,
-    freshProbability,
-  );
+  final restart = _findRestart(traversal, freshNetCosts, input);
+  final probability = stage == 0
+      ? restart.probability
+      : traversal.probability(draw.mask, draw.raw);
+  final benefit = restart.benefit;
+  if (benefit == null) {
+    return result('continue', 'no-replacement-path', probability: probability);
+  }
   final currentNetCosts = enhancedStage == stage
       ? freshNetCosts
       : netCostsAt(enhancedStage);

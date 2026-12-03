@@ -1,0 +1,1221 @@
+{
+  "source": {
+    "url": "https://api-v2.encore.moe/api/zh-Hans/weapon",
+    "detailUrl": "https://api-v2.encore.moe/api/zh-Hans/weapon/{id}",
+    "fallbackUrl": "https://api.encore.moe/zh-Hans/weapon",
+    "snapshot": "2026-12-03",
+    "gameVersion": "3.8",
+    "level": 90,
+    "weaponCount": 94,
+    "rarityCounts": {
+      "4": 43,
+      "5": 51
+    },
+    "characterCount": 61,
+    "method": "提取公开武器列表中全部四星、五星武器，并从详情 Properties.GrowthValues 的 Level=90 读取最终突破属性。保留原始小数，百分比使用百分点。攻击、生命、防御的百分比副属性分别规范为攻击%、生命%、防御%。",
+    "scope": "满级武器基础攻击与固定副属性，不包含谐振被动、触发效果和战斗状态增益。",
+    "coverage": "与鸣潮助手 3.8 武器图鉴交叉核对；不含一至三星武器、教学武器或外观。",
+    "officialReleaseUrl": "https://mc.kurogames.com/main/news/detail/5779",
+    "crossCheckUrls": [
+      "https://mc.appfeng.com/weapon",
+      "https://mc.appfeng.com/weapon/21050116",
+      "https://mc.appfeng.com/weapon/21020015"
+    ],
+    "listSha256": "b1c627f44814a8e4c05de27ce7e97faab2ead1f0ef3f9f60168ab0be0c26c12a",
+    "rawSha256": {
+      "21010074": "4877f4becbcf8c45654afab908a6abfcb6109e82fea6e2be239b907920b1334a",
+      "21020074": "d70a877c6c59ed64b63851d461902f98eeacedf4cc40e996bb9e32c922f04a00",
+      "21030074": "a803d9f9312d7d6e33a4e4465c40a52717002b2db1c0b371da13bd743b34b89e",
+      "21040074": "d12df0c9407ad730585b9e27a2cb7f2cf8daa3b6c5d1299c6ed1a24de2a12dfd",
+      "21050074": "fad408b7440907ec1f05db94d0493ae3a1c9597a1145fe9700596e43f7c0a92b",
+      "21010024": "9cd536cfa8f2ca5513d39ac2e12688c75cc0ba09948cacad8c5c674034eb15fe",
+      "21020024": "2acf6e73f1de563e7ec5efccc4017adbc95763e7800a1401ad010ec34c3dfe65",
+      "21030024": "c44bb198ca574732f8c8f2753b126bcb00c87b7d35d3c593d5278e79543954be",
+      "21040024": "5b227283f6b75cb4be9a38f2d80b4f7ee9d121ae1e998e8203068d5edc6c4314",
+      "21050024": "08fd3225625f0d40ec11d4e95239905d60809eb21abdce045d1dbf56dcfafcb7",
+      "21010034": "0f31dbfa899dbc77e5e9da43377c8f68fbc7c6ace0684d4b88c41fae097655df",
+      "21020034": "84a4f4090e3b85fead9eda4364bdc9bd9cdf43ddc7edde6ae972b18b6297908e",
+      "21030034": "ba611bce13cc35e8d0986cdd6282db4d5d124452ab28c557e1c74438dafd1781",
+      "21040034": "9af1ca4cd338702256b3d42da68459714f310e4f823edcbad57fa8fc9ca1877d",
+      "21050034": "ae1843b527082d03cff9fbd3cc43b9461c7b78bfd03404b27474122932de40ea",
+      "21010044": "99e5510ba9ce7a17352a2b278494a754f37288c7456a6c7c0c05bcbb22bc7f88",
+      "21020044": "068438b63d7b43f9bcb373ddfa37a55dd5398bde5e0529d34f66c1e8e75a23aa",
+      "21030044": "e2751e4a35352a16fd419d13982d50521bf47595500936c2c4633c3ab3685424",
+      "21040044": "06bb0c48069b181bd670e571a6b67f5f5bbb1dfeb3e7a0d517d2ecb8317f04df",
+      "21050044": "5e68cc3af670d402cb583297f52d80c93d56ef2f78955711e8e38402741bf51a",
+      "21010064": "d488cf07146cfb6ee637a534a00b1b0cb5302b6e64b8baa48fadbd4c169cfcc7",
+      "21020064": "78a43a490254778027108fda574ea088160065232f2ba1473410c82983bd8a72",
+      "21030064": "0755a5e1b5785f4cf49f4e65f2a3ce6e75accbd21f83eec540dcd99d47b6c436",
+      "21040064": "b39b93801db612a79bc3982e155f01ac7b4d502cec2116a0e1f785b04a5c9546",
+      "21050064": "72563c4a949a2ddee5c7d694015772387cf516c66baf8f53d7ea6149dc66c0a0",
+      "21010015": "399358bdb045931a9b2c1586f24cc20b77da03601ff61eae8b151a126f9113af",
+      "21020015": "9c7c1faa652d41282aa20771e459dbb10e8c950e22832abf61b912f5d650b8e1",
+      "21030015": "e985c099275dd5bce408852867fe9359755ac24c3d5268098577aabf4b10d9ab",
+      "21040015": "81c517aca90b954b3eb50af58c97e8ab3053f2e5c3de6b536cf7b06e4b18acd8",
+      "21050015": "b01e6414de1e3db9be1da63a813943e5071bece6395a97633927eb2be7c9b209",
+      "21010016": "3899131765007c6431a5d9f22fc809aee8fe5f4f0f0c10071b02ec8270dd4e2a",
+      "21050016": "83d727e94ea2e6e2b4c8e455accb9efdb9017795ca37553e8ffb7fd66893182c",
+      "21010026": "d4e6aa6aae3d8f4388181ed113b0f90d5409b7af1ff9bea2a0e2ae08b0ae1da5",
+      "21020016": "9676ec2931ec6b7f136103d0441e75ae2c80bd857fbb754b7443cad5e08ab479",
+      "21050026": "0d46c72eb9565902d6f01aa75d4685af6d732096cb4ad65b04f13f7d3429d1f3",
+      "21040016": "6d53aa2b20c4abec0ec2eb5754859ece423d1ce2829b59e59789aa20144ba235",
+      "21050036": "d42b4340e0270688c8b814079f95d9e42ca39a152e72849eae225fdc6caa73f4",
+      "21010084": "133dd71444c6443650c219c9deac7e6ef9c89818bf96e4e542a760300d261327",
+      "21020084": "7ef9a7447041e35107ce9ca955be1b17f458c36d2a1e4567ab6294713744fa74",
+      "21030084": "0a3b4081e805aabbae8455af6fcdfdbadbfa08ffb208edc1d776f64d78b36ede",
+      "21040084": "98aaf63dce51850dcd3b58b5da45c8546e2f4f8e7a7652efbb45ee18b97fe2e9",
+      "21050084": "77d2c67736e26b2b1c622e94485f01c38e4ccb7c8582e87c35cd770a697cbbf4",
+      "21020017": "4469d025b4693e1cbe02f872da817d55b07ce1e3c55a74150388e440edfdd12b",
+      "21020026": "3c11b68329e7293ff024ac6fe4e9e5681d3d3ecc351c557d1d714b1782b37d4c",
+      "21050017": "22687bb8a0c92730fa92def135a73edf0c28592723c7b4bd042da365e1afe6f7",
+      "21010094": "b4e21d34593c429abe08e6ba9df77676fbf35f41087bb9717ebb8595e16289d4",
+      "21020094": "e8bb22b16d25730429a8dfd1e0f15ea3294dd8dec2b123f32c3347d497910920",
+      "21030094": "e9c0ad4c0497d0f9f1c0bc1fc1e289e0fc1d1e4fcb2da04aea8e17cf3d6ec3d4",
+      "21040094": "f4716a57454511ffe3175d009ead37e87b2f2369e99f1ee7e9d60a6b831af328",
+      "21050094": "131164058effdfd63c2b2213c44ddb86739742eca2bcff642c9107ed0d982439",
+      "21040026": "77654b4d23c518ceae3702f84716697313f3be3b1d122a343a0354c6cccf38fb",
+      "21030016": "2bef2065911d7ff9111dc4eaabeeee92ab6fc44ac4529946fa92d1bbd90f8898",
+      "21020036": "e16401c5911ded38cac4f648d502926880b0348826514433ce368ccb7cdf797d",
+      "21050046": "fabba5d83508cc0a7f4a721c73490955c927eaa778e956a58be0c462d4549973",
+      "21050027": "08e0a25e166d7608be6310bca6791e1b8660dd59024a4574122a0713e48d8dd4",
+      "21050056": "9d3b21649d6478ffc1a6a38364cd7f756ae9b23c9e422944761b4cfd13544890",
+      "21020046": "f64cd855ec7553b7628c037f9e6482ac2a4bb5f51b21197335a37755f6bc1e8e",
+      "21040036": "986de833f7513d2a55006a1d47422422a4e1012d9b759d0e5b9df1710e7cc6d7",
+      "21030026": "2ba259f7b2f2e0a59e683a70ea1ba2ea5b53dfacc49250a4fe52e88f19bc29a9",
+      "21020056": "a366c51c3c93492ada6da2951244540571c8d4b57ef1873ab998eeab18f097ee",
+      "21010036": "6b7c175d19f7edc6a3eddd3535f073b6c17e4729da027d9e33af35d82bf2757b",
+      "21050066": "d34f2db1e095298e1ea468da6562ec2277e871a077f7f579f45d2a04ae792a61",
+      "21040046": "c6c8eac514967cfa7039daa9e1934ead177c079cb770b8fba5f9dceaee12c48c",
+      "21010046": "8a01e93b316773f115b3931fd040df086fce23a65ba6ec762a8c27212062664b",
+      "21010104": "19afe5a04ad55a9d53c4ca3a55098ffc1c53047dc275b7df6bfa0b8ab966e15e",
+      "21020104": "0dbc198101942eb592018741e491d218305136b773cef467fbd2b0e92b33c44b",
+      "21030104": "cfe6484f5d28c6ff75c73a58b469d767dea943d48b94d926c32c074303374252",
+      "21040104": "184f5859abaf2505e2d2e973de0ad0eb188bf91fd7532bbe4386eb9cafd8d569",
+      "21050104": "43ad01931f5b9b49e5c1312b7a30643c1c6fcdb20af5948900030f89034e0e91",
+      "21030036": "37b87d020f1814a754a8f8bf0699725f0a8ed2c2248fb7ab0b05a6dec3fbc966",
+      "21020066": "8fa1ce607ff749ebcc8bd82e0d993fb3b9a996f597a1fa86d0074fcdb17755a9",
+      "21010056": "01a472ea1c236a3eed60ccbf5e24cd9c1faf1f80656252e513a760039ab04f39",
+      "21030046": "b84004ec1fc5f37b6689e540373bf885ea696e574c0442f58fd87b1994ecc5b2",
+      "21010066": "f83a1423805a3a66aba98b0538cf08fcac367d3c56ff05a219705a94db0cecc0",
+      "21010045": "fd8971f5a99cba4a83eac338ed10c15f8886472faf89e8bad3dab2daf012a03d",
+      "21020045": "066c7e932994b25a4649dfecdd611ff48b77421585999ef233f8e93365d2233c",
+      "21030045": "3ad9a09fa3281cd97397e8c5220a8e300c2d4c534ab91fc6fe3a0f8f16efd41f",
+      "21040045": "bea812fdee92c7a55e8fc336a5a2bdc3b9a1d811573c9ac92ad1692b80e1993a",
+      "21050045": "eb62f756041841b63e8ea22504454c47a0861ffb18d8ffe920218989566064cf",
+      "21020076": "a4a689a65e3d4695f4fb97489cfa7dde9d7ecf5ac86581f8db7de57aef5167fb",
+      "21040056": "9bd209c75a706cea4a266d3ab92d4858cfa6b39c722b123ecc77d19b9403a3db",
+      "21040066": "d1e067599ff8131d809c2ec3c1daa59012cc2947c2d71aeb9efd999186d8a077",
+      "21050076": "636bd99df8413296da7983b4714ec740cfe14952b67e0eaca6f6459a481b45dd",
+      "21020086": "5d4aa71a81f48633a78cff7a534e43aa7ac4fb4d90c35ca6e1eb4427b3692c50",
+      "21030056": "d0a0f1dd623b089655bb2684dbf93838e2f3ce9ad91392ddff767087c568ffa3",
+      "21030066": "d7fc37583ae18b67b22e02638af565c5a518cfd3683d1269614325001d5307c8",
+      "21050086": "46dde397fcea73c43df92cdaf19fcbf270a6259b965a37871607184b5a3c6ff4",
+      "21020096": "c34abffd959f8a2872b7822ed06cbf466008b21271bc7520517879584d88c7fa",
+      "21050096": "30952a2125ed111205ddba17f8ed747ee64aefa92841a9493164261a0deb4be8",
+      "21010076": "41eb6b0f82f6766d77a2f8d089ae30d5c1ef4d14e77ace83ddfb2ef28326b33f",
+      "21020106": "11e3451bd9df17efb0e673a5950a772a7eab791fb370b3efd8fb8e44607b8dee",
+      "21020107": "4f681b11a459d19269a848810af8c619f3a166b6136bfeb426fe6e3e6f9aac88",
+      "21050116": "b632ec72cc3c2f6be3454bc1974fc85b5b7851c2be1811d8418143b6d1b8434c",
+      "21030076": "8257f8606fe1d908ecbe1d6efd115f8848b4732490171d5c5b79da476e58a4d2"
+    }
+  },
+  "characterTypes": {
+    "1102": "迅刀",
+    "1103": "音感仪",
+    "1104": "臂铠",
+    "1105": "音感仪",
+    "1106": "臂铠",
+    "1107": "佩枪",
+    "1108": "迅刀",
+    "1109": "音感仪",
+    "1110": "音感仪",
+    "1202": "佩枪",
+    "1203": "音感仪",
+    "1204": "佩枪",
+    "1205": "迅刀",
+    "1206": "迅刀",
+    "1207": "长刃",
+    "1208": "佩枪",
+    "1209": "长刃",
+    "1210": "迅刀",
+    "1211": "音感仪",
+    "1212": "长刃",
+    "1301": "长刃",
+    "1302": "音感仪",
+    "1303": "臂铠",
+    "1304": "长刃",
+    "1305": "臂铠",
+    "1306": "长刃",
+    "1307": "音感仪",
+    "1308": "佩枪",
+    "1309": "迅刀",
+    "1311": "音感仪",
+    "1312": "迅刀",
+    "1402": "迅刀",
+    "1403": "佩枪",
+    "1404": "长刃",
+    "1405": "臂铠",
+    "1406": "迅刀",
+    "1407": "佩枪",
+    "1409": "迅刀",
+    "1410": "臂铠",
+    "1411": "迅刀",
+    "1412": "臂铠",
+    "1413": "迅刀",
+    "1501": "迅刀",
+    "1503": "音感仪",
+    "1504": "长刃",
+    "1505": "音感仪",
+    "1506": "音感仪",
+    "1507": "臂铠",
+    "1508": "长刃",
+    "1509": "佩枪",
+    "1510": "臂铠",
+    "1511": "佩枪",
+    "1512": "佩枪",
+    "1601": "长刃",
+    "1602": "迅刀",
+    "1603": "迅刀",
+    "1604": "迅刀",
+    "1606": "臂铠",
+    "1607": "音感仪",
+    "1608": "音感仪",
+    "1610": "迅刀"
+  },
+  "weapons": [
+    {
+      "id": "21010015",
+      "name": "浩境粼光",
+      "type": "长刃",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 36.45
+      }
+    },
+    {
+      "id": "21010016",
+      "name": "苍鳞千嶂",
+      "type": "长刃",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 48.6
+      }
+    },
+    {
+      "id": "21010026",
+      "name": "时和岁稔",
+      "type": "长刃",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21010036",
+      "name": "焰痕",
+      "type": "长刃",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 48.6
+      }
+    },
+    {
+      "id": "21010045",
+      "name": "源能机锋",
+      "type": "长刃",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 48.6
+      }
+    },
+    {
+      "id": "21010046",
+      "name": "驭冕铸雷之权",
+      "type": "长刃",
+      "rarity": 5,
+      "attack": 675.0,
+      "secondary": {
+        "stat": "暴击",
+        "value": 12.15
+      }
+    },
+    {
+      "id": "21010056",
+      "name": "昙切",
+      "type": "长刃",
+      "rarity": 5,
+      "attack": 500.0,
+      "secondary": {
+        "stat": "暴击",
+        "value": 36.0
+      }
+    },
+    {
+      "id": "21010066",
+      "name": "宙算仪轨",
+      "type": "长刃",
+      "rarity": 5,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 77.04
+      }
+    },
+    {
+      "id": "21010076",
+      "name": "千般渡",
+      "type": "长刃",
+      "rarity": 5,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "生命%",
+        "value": 72.23
+      }
+    },
+    {
+      "id": "21010024",
+      "name": "异响空灵",
+      "type": "长刃",
+      "rarity": 4,
+      "attack": 337.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 51.84
+      }
+    },
+    {
+      "id": "21010034",
+      "name": "重破刃-41型",
+      "type": "长刃",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 32.4
+      }
+    },
+    {
+      "id": "21010044",
+      "name": "永夜长明",
+      "type": "长刃",
+      "rarity": 4,
+      "attack": 337.5,
+      "secondary": {
+        "stat": "防御%",
+        "value": 61.56
+      }
+    },
+    {
+      "id": "21010064",
+      "name": "东落",
+      "type": "长刃",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 30.38
+      }
+    },
+    {
+      "id": "21010074",
+      "name": "纹秋",
+      "type": "长刃",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 20.25
+      }
+    },
+    {
+      "id": "21010084",
+      "name": "凋亡频移",
+      "type": "长刃",
+      "rarity": 4,
+      "attack": 462.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 18.23
+      }
+    },
+    {
+      "id": "21010094",
+      "name": "容赦的沉思录",
+      "type": "长刃",
+      "rarity": 4,
+      "attack": 462.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 18.23
+      }
+    },
+    {
+      "id": "21010104",
+      "name": "金穹",
+      "type": "长刃",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 40.5
+      }
+    },
+    {
+      "id": "21020015",
+      "name": "千古洑流",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21020016",
+      "name": "赫奕流明",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 48.6
+      }
+    },
+    {
+      "id": "21020026",
+      "name": "裁春",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21020036",
+      "name": "不灭航路",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 77.04
+      }
+    },
+    {
+      "id": "21020045",
+      "name": "镭射切变",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 38.88
+      }
+    },
+    {
+      "id": "21020046",
+      "name": "血誓盟约",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 38.88
+      }
+    },
+    {
+      "id": "21020056",
+      "name": "不屈命定之冠",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "生命%",
+        "value": 72.23
+      }
+    },
+    {
+      "id": "21020066",
+      "name": "裁竹",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21020076",
+      "name": "永远的启明星",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21020086",
+      "name": "灼霜",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21020096",
+      "name": "天之苍苍",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21020106",
+      "name": "云琅",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 500.0,
+      "secondary": {
+        "stat": "暴击",
+        "value": 36.0
+      }
+    },
+    {
+      "id": "21020107",
+      "name": "沉冥",
+      "type": "迅刀",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21020017",
+      "name": "心之锚",
+      "type": "迅刀",
+      "rarity": 4,
+      "attack": 462.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 18.23
+      }
+    },
+    {
+      "id": "21020024",
+      "name": "行进序曲",
+      "type": "迅刀",
+      "rarity": 4,
+      "attack": 337.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 51.84
+      }
+    },
+    {
+      "id": "21020034",
+      "name": "瞬斩刀-18型",
+      "type": "迅刀",
+      "rarity": 4,
+      "attack": 387.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 36.45
+      }
+    },
+    {
+      "id": "21020044",
+      "name": "不归孤军",
+      "type": "迅刀",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 30.38
+      }
+    },
+    {
+      "id": "21020064",
+      "name": "西升",
+      "type": "迅刀",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 30.38
+      }
+    },
+    {
+      "id": "21020074",
+      "name": "飞景",
+      "type": "迅刀",
+      "rarity": 4,
+      "attack": 387.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 36.45
+      }
+    },
+    {
+      "id": "21020084",
+      "name": "永续坍缩",
+      "type": "迅刀",
+      "rarity": 4,
+      "attack": 462.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 18.23
+      }
+    },
+    {
+      "id": "21020094",
+      "name": "风流的寓言诗",
+      "type": "迅刀",
+      "rarity": 4,
+      "attack": 462.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 18.23
+      }
+    },
+    {
+      "id": "21020104",
+      "name": "翼锋",
+      "type": "迅刀",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 20.25
+      }
+    },
+    {
+      "id": "21030015",
+      "name": "停驻之烟",
+      "type": "佩枪",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21030016",
+      "name": "死与舞",
+      "type": "佩枪",
+      "rarity": 5,
+      "attack": 500.0,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 72.0
+      }
+    },
+    {
+      "id": "21030026",
+      "name": "林间的咏叹调",
+      "type": "佩枪",
+      "rarity": 5,
+      "attack": 500.0,
+      "secondary": {
+        "stat": "暴击",
+        "value": 36.0
+      }
+    },
+    {
+      "id": "21030036",
+      "name": "光影双生",
+      "type": "佩枪",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 48.6
+      }
+    },
+    {
+      "id": "21030045",
+      "name": "相位涟漪",
+      "type": "佩枪",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 48.6
+      }
+    },
+    {
+      "id": "21030046",
+      "name": "溢彩荧辉",
+      "type": "佩枪",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21030056",
+      "name": "蜃影",
+      "type": "佩枪",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 48.6
+      }
+    },
+    {
+      "id": "21030066",
+      "name": "碎骨",
+      "type": "佩枪",
+      "rarity": 5,
+      "attack": 500.0,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 72.0
+      }
+    },
+    {
+      "id": "21030076",
+      "name": "安魂",
+      "type": "佩枪",
+      "rarity": 5,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 77.04
+      }
+    },
+    {
+      "id": "21030024",
+      "name": "华彩乐段",
+      "type": "佩枪",
+      "rarity": 4,
+      "attack": 337.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 51.84
+      }
+    },
+    {
+      "id": "21030034",
+      "name": "穿击枪-26型",
+      "type": "佩枪",
+      "rarity": 4,
+      "attack": 387.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 36.45
+      }
+    },
+    {
+      "id": "21030044",
+      "name": "无眠烈火",
+      "type": "佩枪",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 30.38
+      }
+    },
+    {
+      "id": "21030064",
+      "name": "飞逝",
+      "type": "佩枪",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 30.38
+      }
+    },
+    {
+      "id": "21030074",
+      "name": "奔雷",
+      "type": "佩枪",
+      "rarity": 4,
+      "attack": 387.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 36.45
+      }
+    },
+    {
+      "id": "21030084",
+      "name": "悖论喷流",
+      "type": "佩枪",
+      "rarity": 4,
+      "attack": 462.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 18.23
+      }
+    },
+    {
+      "id": "21030094",
+      "name": "叙别的罗曼史",
+      "type": "佩枪",
+      "rarity": 4,
+      "attack": 462.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 18.23
+      }
+    },
+    {
+      "id": "21030104",
+      "name": "阳焰",
+      "type": "佩枪",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 20.25
+      }
+    },
+    {
+      "id": "21040015",
+      "name": "擎渊怒涛",
+      "type": "臂铠",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 36.45
+      }
+    },
+    {
+      "id": "21040016",
+      "name": "诸方玄枢",
+      "type": "臂铠",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21040026",
+      "name": "悲喜剧",
+      "type": "臂铠",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21040036",
+      "name": "焰光裁定",
+      "type": "臂铠",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 48.6
+      }
+    },
+    {
+      "id": "21040045",
+      "name": "脉冲协臂",
+      "type": "臂铠",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21040046",
+      "name": "万物持存的注释",
+      "type": "臂铠",
+      "rarity": 5,
+      "attack": 500.0,
+      "secondary": {
+        "stat": "暴击",
+        "value": 36.0
+      }
+    },
+    {
+      "id": "21040056",
+      "name": "白昼之脊",
+      "type": "臂铠",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21040066",
+      "name": "昭日译注",
+      "type": "臂铠",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 48.6
+      }
+    },
+    {
+      "id": "21040024",
+      "name": "呼啸重音",
+      "type": "臂铠",
+      "rarity": 4,
+      "attack": 337.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 51.84
+      }
+    },
+    {
+      "id": "21040034",
+      "name": "钢影拳-21丁型",
+      "type": "臂铠",
+      "rarity": 4,
+      "attack": 387.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 38.88
+      }
+    },
+    {
+      "id": "21040044",
+      "name": "袍泽之固",
+      "type": "臂铠",
+      "rarity": 4,
+      "attack": 337.5,
+      "secondary": {
+        "stat": "防御%",
+        "value": 61.56
+      }
+    },
+    {
+      "id": "21040064",
+      "name": "骇行",
+      "type": "臂铠",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 30.38
+      }
+    },
+    {
+      "id": "21040074",
+      "name": "金掌",
+      "type": "臂铠",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 20.25
+      }
+    },
+    {
+      "id": "21040084",
+      "name": "尘云旋臂",
+      "type": "臂铠",
+      "rarity": 4,
+      "attack": 462.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 18.23
+      }
+    },
+    {
+      "id": "21040094",
+      "name": "酩酊的英雄志",
+      "type": "臂铠",
+      "rarity": 4,
+      "attack": 462.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 18.23
+      }
+    },
+    {
+      "id": "21040104",
+      "name": "凌空",
+      "type": "臂铠",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 40.5
+      }
+    },
+    {
+      "id": "21050015",
+      "name": "漪澜浮录",
+      "type": "音感仪",
+      "rarity": 5,
+      "attack": 500.0,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 54.0
+      }
+    },
+    {
+      "id": "21050016",
+      "name": "掣傀之手",
+      "type": "音感仪",
+      "rarity": 5,
+      "attack": 500.0,
+      "secondary": {
+        "stat": "暴击",
+        "value": 36.0
+      }
+    },
+    {
+      "id": "21050026",
+      "name": "琼枝冰绡",
+      "type": "音感仪",
+      "rarity": 5,
+      "attack": 500.0,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 72.0
+      }
+    },
+    {
+      "id": "21050036",
+      "name": "星序协响",
+      "type": "音感仪",
+      "rarity": 5,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 77.04
+      }
+    },
+    {
+      "id": "21050045",
+      "name": "玻色星仪",
+      "type": "音感仪",
+      "rarity": 5,
+      "attack": 525.0,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 38.88
+      }
+    },
+    {
+      "id": "21050046",
+      "name": "和光回唱",
+      "type": "音感仪",
+      "rarity": 5,
+      "attack": 500.0,
+      "secondary": {
+        "stat": "暴击",
+        "value": 36.0
+      }
+    },
+    {
+      "id": "21050056",
+      "name": "海的呢喃",
+      "type": "音感仪",
+      "rarity": 5,
+      "attack": 500.0,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 72.0
+      }
+    },
+    {
+      "id": "21050066",
+      "name": "幽冥的忘忧章",
+      "type": "音感仪",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21050076",
+      "name": "赝作的矮星",
+      "type": "音感仪",
+      "rarity": 5,
+      "attack": 500.0,
+      "secondary": {
+        "stat": "暴击",
+        "value": 36.0
+      }
+    },
+    {
+      "id": "21050086",
+      "name": "存帧",
+      "type": "音感仪",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21050096",
+      "name": "栖霞饮露",
+      "type": "音感仪",
+      "rarity": 5,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 77.04
+      }
+    },
+    {
+      "id": "21050116",
+      "name": "玉阙玄华",
+      "type": "音感仪",
+      "rarity": 5,
+      "attack": 587.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 24.3
+      }
+    },
+    {
+      "id": "21050017",
+      "name": "渊海回声",
+      "type": "音感仪",
+      "rarity": 4,
+      "attack": 337.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 51.84
+      }
+    },
+    {
+      "id": "21050024",
+      "name": "奇幻变奏",
+      "type": "音感仪",
+      "rarity": 4,
+      "attack": 337.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 51.84
+      }
+    },
+    {
+      "id": "21050027",
+      "name": "大海的馈赠",
+      "type": "音感仪",
+      "rarity": 4,
+      "attack": 462.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 18.23
+      }
+    },
+    {
+      "id": "21050034",
+      "name": "鸣动仪-25型",
+      "type": "音感仪",
+      "rarity": 4,
+      "attack": 337.5,
+      "secondary": {
+        "stat": "共鸣效率",
+        "value": 51.84
+      }
+    },
+    {
+      "id": "21050044",
+      "name": "今州守望",
+      "type": "音感仪",
+      "rarity": 4,
+      "attack": 387.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 36.45
+      }
+    },
+    {
+      "id": "21050064",
+      "name": "异度",
+      "type": "音感仪",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "生命%",
+        "value": 30.38
+      }
+    },
+    {
+      "id": "21050074",
+      "name": "清音",
+      "type": "音感仪",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "暴击",
+        "value": 20.25
+      }
+    },
+    {
+      "id": "21050084",
+      "name": "核熔星盘",
+      "type": "音感仪",
+      "rarity": 4,
+      "attack": 462.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 18.23
+      }
+    },
+    {
+      "id": "21050094",
+      "name": "虚饰的华尔兹",
+      "type": "音感仪",
+      "rarity": 4,
+      "attack": 462.5,
+      "secondary": {
+        "stat": "攻击%",
+        "value": 18.23
+      }
+    },
+    {
+      "id": "21050104",
+      "name": "曜光",
+      "type": "音感仪",
+      "rarity": 4,
+      "attack": 412.5,
+      "secondary": {
+        "stat": "暴击伤害",
+        "value": 40.5
+      }
+    }
+  ]
+}

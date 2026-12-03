@@ -16,6 +16,9 @@ class Echo {
     required this.mainValue,
     required this.secondaryValue,
     required this.sub,
+    this.catalogId,
+    this.setId,
+    this.setName,
   });
 
   final String id;
@@ -25,6 +28,9 @@ class Echo {
   final double mainValue;
   final double secondaryValue;
   final List<StatValue> sub;
+  final String? catalogId;
+  final String? setId;
+  final String? setName;
 }
 
 class Character {
@@ -287,14 +293,21 @@ List<StatValue> getMainStats(
   ];
 }
 
-double _mainScore(Map<String, double> weights, StatValue prop, String attr) {
-  final stat = prop.stat;
+double mainStatWeight(
+  ScoringPreset preset,
+  int cost,
+  String stat, {
+  String attr = '',
+}) {
   final key =
       _elementStats.contains(stat) && (attr.isEmpty || stat == '${attr}伤害加成')
       ? '属性伤害加成'
       : stat;
-  return (weights[key] ?? 0.0) * prop.value;
+  return preset.mainProps[cost]?[key] ?? 0.0;
 }
+
+double subStatWeight(ScoringPreset preset, String stat) =>
+    preset.effectiveSubProps[stat] ?? 0.0;
 
 String _rate(ScoringPreset preset, double ratio) {
   for (final threshold in preset.gradeThresholds) {
@@ -319,16 +332,16 @@ EchoScore scoreEcho(
   if (maxScore == null || !(maxScore > 0)) {
     throw RangeError('该预设没有这个 COST 的评分基准');
   }
-  final mainWeights = preset.mainProps[cost] ?? const <String, double>{};
   final mainRaw = main.fold<double>(
     0,
-    (total, stat) => total + _mainScore(mainWeights, stat, attr),
+    (total, stat) =>
+        total +
+        mainStatWeight(preset, cost, stat.stat, attr: attr) * stat.value,
   );
   var raw = mainRaw;
   var subRaw = 0.0;
   for (final stat in sub) {
-    final contribution =
-        (preset.effectiveSubProps[stat.stat] ?? 0.0) * stat.value;
+    final contribution = subStatWeight(preset, stat.stat) * stat.value;
     raw += contribution;
     subRaw += contribution;
   }

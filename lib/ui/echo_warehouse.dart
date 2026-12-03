@@ -1,0 +1,58 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/library.dart';
+import '../domain/scoring.dart';
+import 'character_fields.dart';
+import 'components.dart';
+import 'echo_inventory.dart';
+
+class EchoWarehousePage extends StatelessWidget {
+  const EchoWarehousePage({
+    super.key,
+    required this.library,
+    required this.catalog,
+    required this.character,
+    required this.preset,
+    required this.onSelectionChanged,
+    required this.onCreate,
+    required this.onEdit,
+  });
+
+  final Library library;
+  final EchoCatalog catalog;
+  final Character character;
+  final ScoringPreset preset;
+  final void Function(Character, ScoringPreset) onSelectionChanged;
+  final VoidCallback? onCreate;
+  final ValueChanged<Echo>? onEdit;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CharacterFields(
+          key: const ValueKey('warehouse-character-fields'),
+          characterKey: const ValueKey('warehouse-character'),
+          presetKey: const ValueKey('warehouse-preset'),
+          catalog: catalog,
+          character: character,
+          preset: preset,
+          onChanged: onSelectionChanged,
+        ),
+        const SizedBox(height: 12),
+        EchoInventoryView(
+          echoes: library.echoes,
+          character: character,
+          preset: preset,
+          onEdit: onEdit,
+          trailing: FilledButton.icon(
+            onPressed: onCreate,
+            icon: const Icon(Icons.add, size: 15),
+            label: const Text('新建声骸'),
+          ),
+        ),
+      ],
+    ),
+  );
+}

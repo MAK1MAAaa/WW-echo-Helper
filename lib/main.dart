@@ -6,29 +6,45 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'data/echo_encyclopedia.dart';
 import 'data/library.dart';
 import 'data/library_store.dart';
+import 'domain/character_stats.dart';
 import 'domain/resource_preference.dart';
 import 'domain/scoring.dart';
+import 'domain/weapon_catalog.dart';
 import 'ui/calculator.dart';
 import 'ui/collection.dart';
 import 'ui/components.dart';
 import 'ui/echo_editor.dart';
+import 'ui/echo_warehouse.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final EchoCatalog catalog;
+  final EchoEncyclopedia encyclopedia;
+  final CharacterStatsCatalog characterStats;
+  final WeaponCatalog weapons;
   try {
     final source = await rootBundle.loadString(
       'data/loping151_builtin_weights.json',
     );
     catalog = EchoCatalog.fromJson(jsonDecode(source));
+    encyclopedia = EchoEncyclopedia.fromJson(
+      jsonDecode(await rootBundle.loadString('data/echo_catalog.json')),
+    );
+    characterStats = CharacterStatsCatalog.fromJson(
+      jsonDecode(await rootBundle.loadString('data/character_stats.json')),
+    );
+    weapons = WeaponCatalog.fromJson(
+      jsonDecode(await rootBundle.loadString('data/weapon_catalog.json')),
+    );
   } catch (error) {
     runApp(
       MaterialApp(
         title: '声骸助手',
         theme: buildEchoTheme(),
-        home: Scaffold(body: Center(child: Text('内置权重读取失败：$error'))),
+        home: Scaffold(body: Center(child: Text('内置数据读取失败：$error'))),
       ),
     );
     return;
@@ -44,6 +60,9 @@ Future<void> main() async {
   runApp(
     EchoHelperApp(
       catalog: catalog,
+      encyclopedia: encyclopedia,
+      characterStats: characterStats,
+      weapons: weapons,
       store: store,
       initialLibrary: library,
       loadError: loadError,
@@ -55,12 +74,18 @@ class EchoHelperApp extends StatelessWidget {
   const EchoHelperApp({
     super.key,
     required this.catalog,
+    required this.encyclopedia,
+    required this.characterStats,
+    required this.weapons,
     required this.store,
     required this.initialLibrary,
     this.loadError,
   });
 
   final EchoCatalog catalog;
+  final EchoEncyclopedia encyclopedia;
+  final CharacterStatsCatalog characterStats;
+  final WeaponCatalog weapons;
   final LibraryStore store;
   final Library initialLibrary;
   final String? loadError;
@@ -72,6 +97,9 @@ class EchoHelperApp extends StatelessWidget {
     theme: buildEchoTheme(),
     home: _Home(
       catalog: catalog,
+      encyclopedia: encyclopedia,
+      characterStats: characterStats,
+      weapons: weapons,
       store: store,
       initialLibrary: initialLibrary,
       loadError: loadError,
@@ -82,12 +110,18 @@ class EchoHelperApp extends StatelessWidget {
 class _Home extends StatefulWidget {
   const _Home({
     required this.catalog,
+    required this.encyclopedia,
+    required this.characterStats,
+    required this.weapons,
     required this.store,
     required this.initialLibrary,
     required this.loadError,
   });
 
   final EchoCatalog catalog;
+  final EchoEncyclopedia encyclopedia;
+  final CharacterStatsCatalog characterStats;
+  final WeaponCatalog weapons;
   final LibraryStore store;
   final Library initialLibrary;
   final String? loadError;
@@ -102,6 +136,8 @@ class _HomeState extends State<_Home> {
   final _random = Random.secure();
   late Library _library;
   late Library _saved;
+  late Character _loadoutCharacter;
+  late ScoringPreset _loadoutPreset;
   late String? _loadError;
   late final AppLifecycleListener _lifecycle;
   bool _busy = false;
@@ -111,6 +147,8 @@ class _HomeState extends State<_Home> {
   void initState() {
     super.initState();
     _library = _saved = widget.initialLibrary;
+    _loadoutCharacter = initialCharacter(widget.catalog);
+    _loadoutPreset = _loadoutCharacter.presets.first;
     _loadError = widget.loadError;
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
@@ -192,20 +230,19 @@ class _HomeState extends State<_Home> {
 
   Future<void> _openEditor(
     String attr, {
-    SlotTarget? slot,
+    required ScoringPreset preset,
     Echo? existing,
     EchoDraft? initial,
-    int maxCost = 4,
   }) async {
     if (!_canEdit) return;
     final result = await showEchoEditor(
       context,
       id: existing?.id ?? _newId(),
       attr: attr,
+      preset: preset,
+      encyclopedia: widget.encyclopedia,
       existing: existing,
       initial: initial,
-      maxCost: maxCost,
-      equip: slot != null,
     );
     if (!mounted || result == null) return;
     if (result.delete && existing != null) {
@@ -215,6 +252,7 @@ class _HomeState extends State<_Home> {
             Loadout(
               characterId: loadout.characterId,
               presetFile: loadout.presetFile,
+              weaponId: loadout.weaponId,
               slots: loadout.slots
                   .map((id) => id == existing.id ? null : id)
                   .toList(),
@@ -225,22 +263,32 @@ class _HomeState extends State<_Home> {
               .where((echo) => echo.id != existing.id)
               .toList(),
           loadouts: loadouts
-              .where((loadout) => loadout.slots.any((id) => id != null))
+              .where(
+                (loadout) =>
+                    loadout.weaponId != null ||
+                    loadout.slots.any((id) => id != null),
+              )
               .toList(),
         );
       }, message: '声骸已删除');
     } else if (result.echo case final echo?) {
-      await _save((current) {
-        final next = current.copyWith(
+      await _save(
+        (current) => current.copyWith(
           echoes: [
             if (existing == null) echo,
             for (final item in current.echoes) item.id == echo.id ? echo : item,
           ],
-        );
-        return slot == null ? next : equipEcho(next, slot, echo.id);
-      }, message: slot == null ? '声骸已保存' : '声骸已装备');
+        ),
+        message: '声骸已保存',
+      );
     }
   }
+
+  void _selectLoadout(Character character, ScoringPreset preset) =>
+      setState(() {
+        _loadoutCharacter = character;
+        _loadoutPreset = preset;
+      });
 
   Future<void> _import() async {
     if (_busy) return;
@@ -315,7 +363,7 @@ class _HomeState extends State<_Home> {
       spacing: 5,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        for (final (index, label) in ['止损计算', '角色配装'].indexed)
+        for (final (index, label) in ['止损计算', '角色配装', '声骸仓库'].indexed)
           TextButton(
             style: TextButton.styleFrom(
               foregroundColor: _tab == index ? accent : muted,
@@ -444,22 +492,54 @@ class _HomeState extends State<_Home> {
                         optimistic: true,
                       ),
                     ),
-                    onSaveEcho: (draft, attr) =>
-                        unawaited(_openEditor(attr, initial: draft)),
+                    onSaveEcho: (draft, attr, preset) => unawaited(
+                      _openEditor(attr, initial: draft, preset: preset),
+                    ),
+                    onEditEcho: (echo, attr, preset) => unawaited(
+                      _openEditor(attr, existing: echo, preset: preset),
+                    ),
                   ),
                 ),
                 _page(
                   '角色配装',
                   CollectionPage(
                     catalog: widget.catalog,
+                    encyclopedia: widget.encyclopedia,
+                    characterStats: widget.characterStats,
+                    weapons: widget.weapons,
                     library: _library,
+                    character: _loadoutCharacter,
+                    preset: _loadoutPreset,
                     canEdit: _canEdit,
+                    onSelectionChanged: _selectLoadout,
                     onMutate: _save,
-                    onCreate: (slot, maxCost, attr) => unawaited(
-                      _openEditor(attr, slot: slot, maxCost: maxCost),
-                    ),
-                    onEdit: (echo, attr) =>
-                        unawaited(_openEditor(attr, existing: echo)),
+                  ),
+                ),
+                _page(
+                  '声骸仓库',
+                  EchoWarehousePage(
+                    library: _library,
+                    catalog: widget.catalog,
+                    character: _loadoutCharacter,
+                    preset: _loadoutPreset,
+                    onSelectionChanged: _selectLoadout,
+                    onCreate: _canEdit
+                        ? () => unawaited(
+                            _openEditor(
+                              _loadoutCharacter.attr,
+                              preset: _loadoutPreset,
+                            ),
+                          )
+                        : null,
+                    onEdit: _canEdit
+                        ? (echo) => unawaited(
+                            _openEditor(
+                              _loadoutCharacter.attr,
+                              existing: echo,
+                              preset: _loadoutPreset,
+                            ),
+                          )
+                        : null,
                   ),
                 ),
               ],

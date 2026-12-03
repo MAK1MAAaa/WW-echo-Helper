@@ -21,11 +21,13 @@ class Loadout {
     required this.characterId,
     required this.presetFile,
     required this.slots,
+    this.weaponId,
   });
 
   final int characterId;
   final String presetFile;
   final List<String?> slots;
+  final String? weaponId;
 
   (int, String) get _key => (characterId, presetFile);
 
@@ -33,6 +35,7 @@ class Loadout {
     'characterId': characterId,
     'presetFile': presetFile,
     'slots': slots,
+    if (weaponId != null) 'weaponId': weaponId,
   };
 }
 
@@ -131,6 +134,9 @@ Map<String, Object?> _echoJson(Echo echo) => {
   'sub': echo.sub
       .map((prop) => {'stat': prop.stat, 'value': prop.value})
       .toList(),
+  if (echo.catalogId != null) 'catalogId': echo.catalogId,
+  if (echo.setId != null) 'setId': echo.setId,
+  if (echo.setName != null) 'setName': echo.setName,
 };
 
 Library _parseLibrary(Object? raw, EchoCatalog catalog) {
@@ -264,6 +270,7 @@ Echo _parseEcho(Object? raw) {
     }
     substats.add(StatValue(stat, value.toDouble()));
   }
+  final metadataError = '声骸「$label」的图鉴信息无效';
   return Echo(
     id: id,
     name: trimmedName,
@@ -272,7 +279,20 @@ Echo _parseEcho(Object? raw) {
     mainValue: mainValue.toDouble(),
     secondaryValue: secondaryValue.toDouble(),
     sub: List.unmodifiable(substats),
+    catalogId: _optionalMetadata(raw, 'catalogId', metadataError),
+    setId: _optionalMetadata(raw, 'setId', metadataError),
+    setName: _optionalMetadata(raw, 'setName', metadataError),
   );
+}
+
+String? _optionalMetadata(Map<String, Object?> raw, String key, String error) {
+  final value = raw[key];
+  if (value == null) return null;
+  if (value is! String || value.trim().isEmpty) {
+    throw FormatException(error);
+  }
+  // 保留其他版本图鉴中可能尚未收录的条目，确保备份可导入。
+  return value.trim();
 }
 
 Loadout _parseLoadout(
@@ -317,5 +337,10 @@ Loadout _parseLoadout(
     characterId: character.id,
     presetFile: presetFile,
     slots: List.unmodifiable(validatedSlots),
+    weaponId: _optionalMetadata(
+      raw,
+      'weaponId',
+      '${character.name}的配装包含无效的武器 ID',
+    ),
   );
 }

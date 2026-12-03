@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -9,8 +8,11 @@ import '../data/library.dart';
 import '../domain/resource_preference.dart';
 import '../domain/scoring.dart';
 import '../domain/stop_model.dart';
+import 'character_fields.dart';
 import 'components.dart';
 import 'echo_editor.dart';
+import 'echo_inventory.dart';
+import 'echo_preview.dart';
 
 const _reasons = {
   'target-impossible': '剩余词条即使全部抽到最高贡献，也无法达到目标分。',
@@ -30,10 +32,12 @@ String _probability(double probability) {
 }
 
 class _Comparison {
-  const _Comparison(this.echo, this.score);
+  const _Comparison(this.echo, this.rating);
 
   final Echo echo;
-  final double score;
+  final EchoScore rating;
+
+  double get score => rating.score;
 }
 
 class _AnalysisInput {
@@ -83,13 +87,27 @@ _Analysis _calculate(_AnalysisInput input) {
   }
   if (input.benchmarks.isNotEmpty) {
     try {
-      probabilities = compareCompletion(
-        mainRaw: input.mainRaw,
-        maxScore: input.maxScore,
-        weights: input.weights,
-        opened: input.opened,
-        benchmarkScores: input.benchmarks,
-      );
+      final byScore = <double, double>{
+        if (stop != null && stopInput != null && stopInput.strictTarget)
+          stopInput.target: stop.probability,
+      };
+      final remaining = input.benchmarks
+          .toSet()
+          .where((score) => !byScore.containsKey(score))
+          .toList();
+      if (remaining.isNotEmpty) {
+        final calculated = compareCompletion(
+          mainRaw: input.mainRaw,
+          maxScore: input.maxScore,
+          weights: input.weights,
+          opened: input.opened,
+          benchmarkScores: remaining,
+        );
+        for (final (index, score) in remaining.indexed) {
+          byScore[score] = calculated[index];
+        }
+      }
+      probabilities = [for (final score in input.benchmarks) byScore[score]!];
     } catch (error) {
       comparisonError = error.toString();
     }
@@ -111,6 +129,7 @@ class CalculatorPage extends StatefulWidget {
     required this.onModeChanged,
     required this.onInventoryChanged,
     required this.onSaveEcho,
+    required this.onEditEcho,
   });
 
   final EchoCatalog catalog;
@@ -118,7 +137,9 @@ class CalculatorPage extends StatefulWidget {
   final bool canEdit;
   final ValueChanged<String> onModeChanged;
   final ValueChanged<ResourceInventory> onInventoryChanged;
-  final void Function(EchoDraft, String) onSaveEcho;
+  final void Function(EchoDraft draft, String attr, ScoringPreset preset)
+  onSaveEcho;
+  final void Function(Echo echo, String attr, ScoringPreset preset) onEditEcho;
 
   @override
   State<CalculatorPage> createState() => _CalculatorPageState();
@@ -136,12 +157,10 @@ class _CalculatorPageState extends State<CalculatorPage> {
   bool _referenceTarget = false;
   bool _referenceBoth = false;
   int? _paidStage;
-  Timer? _debounce;
   int _revision = 0;
   bool _running = false;
-  (int, _AnalysisInput)? _queued;
   _Analysis? _analysis;
-  String _status = '计算中…';
+  String? _validationMessage;
 
   int get _stage => math.max(_paidStage ?? 0, _draft.sub.length);
   String get _mode => widget.library.resourceMode ?? balancedResourceMode;
@@ -156,7 +175,6 @@ class _CalculatorPageState extends State<CalculatorPage> {
     _preset = _character.presets.first;
     _draft = EchoDraft.forCost(4, _character.attr);
     _syncInventory();
-    _scheduleAnalysis();
   }
 
   @override
@@ -164,11 +182,18 @@ class _CalculatorPageState extends State<CalculatorPage> {
     super.didUpdateWidget(oldWidget);
     final previous = oldWidget.library;
     final next = widget.library;
-    if (previous.resourceInventory != next.resourceInventory) _syncInventory();
+    final inventoryChanged =
+        previous.resourceInventory?.experience !=
+            next.resourceInventory?.experience ||
+        previous.resourceInventory?.tuners != next.resourceInventory?.tuners;
+    if (inventoryChanged) _syncInventory();
     if (previous.resourceMode != next.resourceMode ||
-        previous.resourceInventory != next.resourceInventory ||
-        previous.echoes != next.echoes) {
-      _scheduleAnalysis();
+        (_mode == 'auto' && inventoryChanged) ||
+        _referenceIds.any(
+          (id) =>
+              id.isNotEmpty && _findEcho(previous, id) != _findEcho(next, id),
+        )) {
+      _invalidateAnalysis();
     }
   }
 
@@ -179,8 +204,6 @@ class _CalculatorPageState extends State<CalculatorPage> {
 
   @override
   void dispose() {
-    _debounce?.cancel();
-    _queued = null;
     _target.dispose();
     _replacement.dispose();
     _experience.dispose();
@@ -188,17 +211,15 @@ class _CalculatorPageState extends State<CalculatorPage> {
     super.dispose();
   }
 
+  Echo? _findEcho(Library library, String id) =>
+      library.echoes.where((echo) => echo.id == id).firstOrNull;
+
   List<_Comparison?> _references() => [
     for (final id in _referenceIds)
-      widget.library.echoes
-          .where((echo) => echo.id == id)
-          .map(
-            (echo) => _Comparison(
-              echo,
-              scoreSavedEcho(_preset, echo, _character.attr).score,
-            ),
-          )
-          .firstOrNull,
+      if (_findEcho(widget.library, id) case final echo?)
+        _Comparison(echo, scoreSavedEcho(_preset, echo, _character.attr))
+      else
+        null,
   ];
 
   double? _threshold(List<_Comparison?> selected) {
@@ -210,53 +231,60 @@ class _CalculatorPageState extends State<CalculatorPage> {
   void _update(VoidCallback update) {
     setState(() {
       update();
-      _scheduleAnalysis();
+      _invalidateAnalysis();
     });
   }
 
-  void _scheduleAnalysis() {
-    _debounce?.cancel();
-    _queued = null;
+  void _invalidateAnalysis() {
+    _revision++;
     _analysis = null;
-    final revision = ++_revision;
+    _validationMessage = null;
+  }
+
+  EchoScore _scoreDraft() => scoreEcho(
+    _preset,
+    cost: _draft.cost,
+    main: getMainStats(_draft.cost, _draft.primary),
+    sub: _draft.sub,
+    attr: _character.attr,
+  );
+
+  Future<void> _applyCalculation() async {
+    if (_running) return;
+    final revision = _revision;
     final references = _references();
     final threshold = _threshold(references);
     final target = _referenceTarget ? threshold : double.tryParse(_target.text);
     final replacement = _replacement.text.isEmpty
         ? 0.0
         : double.tryParse(_replacement.text);
-    final full = scoreEcho(
-      _preset,
-      cost: _draft.cost,
-      main: getMainStats(_draft.cost, _draft.primary),
-      attr: _character.attr,
-    );
+    final draftScore = _scoreDraft();
+    final opened = List<StatValue>.unmodifiable(_draft.sub);
     final tunerWeight = _mode == 'auto'
         ? _automatic?.tunerWeight
         : resourceChoices
               .firstWhere((choice) => choice.id == _mode)
               .tunerWeight;
+    String? validationMessage;
     StopInput? stop;
     if (_referenceTarget && threshold == null) {
-      _status = '请选择参考声骸';
+      validationMessage = '请选择参考声骸';
     } else if (tunerWeight == null) {
-      _status = '请填写背包经验和调谐器数量';
+      validationMessage = '请填写背包经验和调谐器数量';
     } else if (target == null ||
         !target.isFinite ||
         target < 0 ||
         target > 50 ||
         replacement == null ||
         !replacement.isFinite ||
-        replacement < 0 ||
-        _draft.enteredMain == null) {
-      _status = '请检查目标与词条数值';
+        replacement < 0) {
+      validationMessage = '请检查目标分数与新胚子估价';
     } else {
-      _status = '计算中…';
       stop = StopInput(
-        mainRaw: full.mainRaw,
-        maxScore: full.maxScore,
+        mainRaw: draftScore.mainRaw,
+        maxScore: draftScore.maxScore,
         weights: _preset.effectiveSubProps,
-        opened: _draft.sub,
+        opened: opened,
         target: target,
         strictTarget: _referenceTarget,
         tunerWeight: tunerWeight.toDouble(),
@@ -268,42 +296,45 @@ class _CalculatorPageState extends State<CalculatorPage> {
         .whereType<_Comparison>()
         .map((item) => item.score)
         .toList();
-    if (stop == null && benchmarks.isEmpty) return;
+    setState(() {
+      _analysis = null;
+      _validationMessage = validationMessage;
+      _running = stop != null || benchmarks.isNotEmpty;
+    });
+    if (!_running) return;
     final input = _AnalysisInput(
       stop,
-      full.mainRaw,
-      full.maxScore,
+      draftScore.mainRaw,
+      draftScore.maxScore,
       _preset.effectiveSubProps,
-      _draft.sub,
+      opened,
       benchmarks,
     );
-    _debounce = Timer(const Duration(milliseconds: 120), () {
-      _queued = (revision, input);
-      unawaited(_runQueued());
-    });
-  }
-
-  Future<void> _runQueued() async {
-    if (_running) return;
-    _running = true;
+    _Analysis? result;
     try {
-      while (_queued != null) {
-        final (revision, input) = _queued!;
-        _queued = null;
-        _Analysis result;
-        try {
-          result = await compute(_calculate, input);
-        } catch (error) {
-          result = _Analysis(
-            stopError: error.toString(),
-            comparisonError: error.toString(),
-          );
-        }
-        if (mounted && revision == _revision)
-          setState(() => _analysis = result);
+      if (kIsWeb) {
+        // Web compute shares the UI event loop. Paint the busy state first.
+        await WidgetsBinding.instance.endOfFrame;
+        await Future<void>.delayed(Duration.zero);
       }
+      if (!mounted || revision != _revision) return;
+      result = await compute(
+        _calculate,
+        input,
+        debugLabel: 'echo-stop-analysis',
+      );
+    } catch (error) {
+      result = _Analysis(
+        stopError: stop == null ? null : error.toString(),
+        comparisonError: benchmarks.isEmpty ? null : error.toString(),
+      );
     } finally {
-      _running = false;
+      if (mounted) {
+        setState(() {
+          _running = false;
+          if (revision == _revision) _analysis = result;
+        });
+      }
     }
   }
 
@@ -364,6 +395,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
             catalog: widget.catalog,
             character: _character,
             preset: _preset,
+            characterKey: const ValueKey('stop-character'),
             onChanged: (character, preset) {
               _update(() {
                 _character = character;
@@ -375,6 +407,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
           EchoFields(
             draft: _draft,
             attr: _character.attr,
+            preset: _preset,
             onChanged: (draft) => _update(() => _draft = draft),
           ),
           const Divider(),
@@ -454,6 +487,113 @@ class _CalculatorPageState extends State<CalculatorPage> {
     );
   }
 
+  Future<void> _pickReference(int index) async {
+    final otherId = _referenceIds[1 - index];
+    final echoes = widget.library.echoes
+        .where((echo) => echo.id != otherId)
+        .toList();
+    final id = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('选择参考声骸 ${index + 1}'),
+        content: SizedBox(
+          width: 760,
+          child: SingleChildScrollView(
+            child: EchoInventoryView(
+              echoes: echoes,
+              character: _character,
+              preset: _preset,
+              selectedId: _referenceIds[index],
+              onSelect: (echo) => Navigator.pop(context, echo.id),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || id == null || id == _referenceIds[index]) return;
+    _update(() => _referenceIds[index] = id);
+  }
+
+  Widget _referenceSlot(
+    int index,
+    _Comparison? reference,
+    double? probability,
+  ) {
+    final number = index + 1;
+    final pickerKey = ValueKey('stop-reference-picker-$index');
+    if (reference == null) {
+      final canChoose = widget.library.echoes.any(
+        (echo) => echo.id != _referenceIds[1 - index],
+      );
+      return OutlinedButton(
+        key: pickerKey,
+        onPressed: canChoose ? () => _pickReference(index) : null,
+        child: Text('选择参考声骸 $number'),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '参考声骸 $number',
+                style: const TextStyle(color: muted, fontSize: 12),
+              ),
+            ),
+            IconButton(
+              key: pickerKey,
+              tooltip: '更换参考声骸 $number',
+              icon: const Icon(Icons.swap_horiz, size: 16),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _pickReference(index),
+            ),
+            IconButton(
+              key: ValueKey('stop-reference-clear-$index'),
+              tooltip: '清除参考声骸 $number',
+              icon: const Icon(Icons.close, size: 16),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _update(() => _referenceIds[index] = ''),
+            ),
+          ],
+        ),
+        EchoSummaryCard(
+          key: ValueKey('stop-reference-echo-$index'),
+          echo: reference.echo,
+          score: reference.rating,
+          preset: _preset,
+          attr: _character.attr,
+          scoreLabel: '参考分',
+          onEdit: widget.canEdit
+              ? () =>
+                    widget.onEditEcho(reference.echo, _character.attr, _preset)
+              : null,
+        ),
+        const SizedBox(height: 5),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('拉满后超过', style: TextStyle(color: muted, fontSize: 11)),
+            Text(
+              probability == null ? '—' : _probability(probability),
+              style: const TextStyle(
+                color: accent,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _comparisons(List<_Comparison?> selected) {
     final probabilities = _analysis?.probabilities;
     final count = selected.whereType<_Comparison>().length;
@@ -488,47 +628,16 @@ class _CalculatorPageState extends State<CalculatorPage> {
           else
             GridFields([
               for (var index = 0; index < 2; index++)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FieldLabel(
-                      '参考声骸 ${index + 1}',
-                      CompactSelect(
-                        value: selected[index]?.echo.id ?? '',
-                        choices: {
-                          '': '不选择',
-                          for (final echo in widget.library.echoes)
-                            if (echo.id != selected[1 - index]?.echo.id)
-                              echo.id: '${echoTitle(echo)} · ${echo.cost}C',
-                        },
-                        onChanged: (id) =>
-                            _update(() => _referenceIds[index] = id),
-                      ),
-                    ),
-                    if (selected[index] case final reference?) ...[
-                      const SizedBox(height: 5),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _Metric('参考分', reference.score.toStringAsFixed(2)),
-                          _Metric(
-                            '拉满后超过',
-                            probabilities == null
-                                ? '—'
-                                : _probability(
-                                    probabilities[index == 1 &&
-                                            selected[0] != null
-                                        ? 1
-                                        : 0],
-                                  ),
-                            alignEnd: true,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
+                _referenceSlot(
+                  index,
+                  selected[index],
+                  selected[index] == null
+                      ? null
+                      : probabilities?[index == 1 && selected[0] != null
+                            ? 1
+                            : 0],
                 ),
-            ]),
+            ], minimumWidth: 154),
           if (count == 2) ...[
             const Divider(),
             Row(
@@ -571,16 +680,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
 
   @override
   Widget build(BuildContext context) {
-    final entered = _draft.enteredMain;
-    final current = entered == null
-        ? null
-        : scoreEcho(
-            _preset,
-            cost: _draft.cost,
-            main: entered,
-            sub: _draft.sub,
-            attr: _character.attr,
-          );
+    final current = _scoreDraft();
     final references = _references();
     final right = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -588,16 +688,18 @@ class _CalculatorPageState extends State<CalculatorPage> {
         _ResultPanel(
           current: current,
           result: _analysis?.stop,
-          status: _analysis?.stopError ?? _status,
+          status:
+              _analysis?.stopError ??
+              _validationMessage ??
+              (_running ? '计算中…' : '待应用计算'),
+          running: _running,
           stage: _stage,
           opened: _draft.sub.length,
-          estimated:
-              _stage < 5 &&
-              (_draft.mainText.isEmpty || _draft.secondaryText.isEmpty),
           inventory: _mode == 'auto' && _automatic != null ? _inventory : null,
-          onSave: current == null || !widget.canEdit
-              ? null
-              : () => widget.onSaveEcho(_draft, _character.attr),
+          onApply: _running ? null : _applyCalculation,
+          onSave: widget.canEdit
+              ? () => widget.onSaveEcho(_draft, _character.attr, _preset)
+              : null,
         ),
         const SizedBox(height: 9),
         _comparisons(references),
@@ -641,22 +743,14 @@ class _ValueBox extends StatelessWidget {
 }
 
 class _Metric extends StatelessWidget {
-  const _Metric(
-    this.label,
-    this.value, {
-    this.large = false,
-    this.alignEnd = false,
-  });
+  const _Metric(this.label, this.value, {this.large = false});
   final String label;
   final String value;
   final bool large;
-  final bool alignEnd;
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: alignEnd
-        ? CrossAxisAlignment.end
-        : CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(label, style: const TextStyle(color: muted, fontSize: 11)),
       Text(
@@ -676,20 +770,22 @@ class _ResultPanel extends StatelessWidget {
     required this.current,
     required this.result,
     required this.status,
+    required this.running,
     required this.stage,
     required this.opened,
-    required this.estimated,
     required this.inventory,
+    required this.onApply,
     required this.onSave,
   });
 
-  final EchoScore? current;
+  final EchoScore current;
   final StopResult? result;
   final String status;
+  final bool running;
   final int stage;
   final int opened;
-  final bool estimated;
   final ResourceInventory? inventory;
+  final VoidCallback? onApply;
   final VoidCallback? onSave;
 
   @override
@@ -720,15 +816,29 @@ class _ResultPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionHeading('止损结果', trailing: GradeChip('+${stage * 5}')),
-          Text(
-            estimated ? '当前评分 · 未填主词条按满级' : '当前评分',
-            style: const TextStyle(color: muted, fontSize: 12),
+          SectionHeading(
+            '止损结果',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GradeChip('+${stage * 5}'),
+                const SizedBox(width: 6),
+                FilledButton(
+                  key: const ValueKey('apply-stop-calculation'),
+                  onPressed: onApply,
+                  child: Text(running ? '计算中…' : '应用计算'),
+                ),
+              ],
+            ),
+          ),
+          const Text(
+            '当前评分 · 主词条按满级',
+            style: TextStyle(color: muted, fontSize: 12),
           ),
           Row(
             children: [
               Text(
-                current?.score.toStringAsFixed(2) ?? '—',
+                current.score.toStringAsFixed(2),
                 style: const TextStyle(
                   fontSize: 39,
                   fontWeight: FontWeight.w700,
@@ -738,7 +848,7 @@ class _ResultPanel extends StatelessWidget {
               const SizedBox(width: 7),
               const Text('/ 50', style: TextStyle(color: muted)),
               const Spacer(),
-              if (current case final rating?) GradeChip(rating.grade),
+              GradeChip(current.grade),
             ],
           ),
           const Divider(),
