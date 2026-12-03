@@ -12,6 +12,7 @@ class CharacterFields extends StatelessWidget {
     required this.onChanged,
     this.characterKey,
     this.presetKey,
+    this.availableWidth,
   });
 
   final EchoCatalog catalog;
@@ -20,6 +21,7 @@ class CharacterFields extends StatelessWidget {
   final void Function(Character, ScoringPreset) onChanged;
   final Key? characterKey;
   final Key? presetKey;
+  final double? availableWidth;
 
   Future<void> _pickCharacter(BuildContext context) async {
     final selected = await showDialog<Character>(
@@ -46,6 +48,15 @@ class CharacterFields extends StatelessWidget {
           onPressed: () => _pickCharacter(context),
           child: Row(
             children: [
+              Container(
+                width: 8,
+                height: 8,
+                margin: const EdgeInsets.only(right: 7),
+                decoration: BoxDecoration(
+                  color: elementColor(character.attr),
+                  shape: BoxShape.circle,
+                ),
+              ),
               Expanded(
                 child: Text(
                   '${character.name} · ${character.attr}',
@@ -53,7 +64,7 @@ class CharacterFields extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              const Icon(Icons.search, size: 16),
+              const Icon(Icons.search, size: 16, color: muted),
             ],
           ),
         ),
@@ -73,7 +84,7 @@ class CharacterFields extends StatelessWidget {
         ),
       ),
     ),
-  ]);
+  ], availableWidth: availableWidth);
 }
 
 class _CharacterPicker extends StatefulWidget {
@@ -173,8 +184,32 @@ class _CharacterPickerState extends State<_CharacterPicker> {
                           key: ValueKey('character-${character.id}'),
                           dense: true,
                           selected: character.id == widget.selectedId,
-                          title: Text(character.name),
-                          trailing: Text(character.attr),
+                          title: Text(
+                            character.name,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          trailing: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: elementBg(character.attr),
+                              border: Border.all(
+                                color: elementColor(character.attr)
+                                    .withValues(alpha: 0.45),
+                              ),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              character.attr,
+                              style: TextStyle(
+                                color: elementColor(character.attr),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
                           onTap: () => Navigator.of(context).pop(character),
                         );
                       },

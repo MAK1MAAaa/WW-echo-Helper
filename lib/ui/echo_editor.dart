@@ -121,17 +121,6 @@ class EchoFields extends StatelessWidget {
         mainStatWeight(rule, draft.cost, stat, attr: attr) > 0;
   }
 
-  Widget _highlight(Widget child, bool matches) => matches
-      ? DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            border: Border.all(color: accent),
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: child,
-        )
-      : child;
-
   Widget _subRow(int index, StatValue value, Set<String> used) {
     final tiers = substatRolls[value.stat]!;
     final rule = preset;
@@ -140,7 +129,7 @@ class EchoFields extends StatelessWidget {
         _replaceSub(index, StatValue(value.stat, number));
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: 5),
       child: Listener(
         key: ValueKey('echo-sub-row-$index'),
         behavior: HitTestBehavior.opaque,
@@ -161,47 +150,56 @@ class EchoFields extends StatelessWidget {
         },
         child: Row(
           children: [
-            SizedBox(
-              width: 32,
+            Container(
+              width: 36,
+              height: 26,
+              margin: const EdgeInsets.only(right: 6),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: matches ? accentSoftBg : fieldColor,
+                border: Border.all(color: matches ? accentBorder : lineColor),
+                borderRadius: BorderRadius.circular(6),
+              ),
               child: Text(
                 '+${(index + 1) * 5}',
-                style: TextStyle(color: matches ? accent : muted),
+                style: TextStyle(
+                  color: matches ? accent : muted,
+                  fontSize: 11,
+                  fontWeight: matches ? FontWeight.w700 : FontWeight.w500,
+                  fontFeatures: tabularFigures,
+                ),
               ),
             ),
             Expanded(
-              child: _highlight(
-                CompactSelect(
-                  key: ValueKey('echo-sub-stat-$index'),
-                  value: value.stat,
-                  menuMaxHeight: _statMenuHeight,
-                  choices: {
-                    for (final stat in substatRolls.keys)
-                      if (stat == value.stat || !used.contains(stat))
-                        stat: statTitle(stat),
-                  },
-                  onChanged: (stat) => _replaceSub(
-                    index,
-                    StatValue(stat, substatRolls[stat]!.first.value),
-                  ),
+              child: CompactSelect(
+                key: ValueKey('echo-sub-stat-$index'),
+                value: value.stat,
+                menuMaxHeight: _statMenuHeight,
+                highlighted: matches,
+                choices: {
+                  for (final stat in substatRolls.keys)
+                    if (stat == value.stat || !used.contains(stat))
+                      stat: statTitle(stat),
+                },
+                onChanged: (stat) => _replaceSub(
+                  index,
+                  StatValue(stat, substatRolls[stat]!.first.value),
                 ),
-                matches,
               ),
             ),
             const SizedBox(width: 6),
             SizedBox(
-              width: 82,
-              child: _highlight(
-                CompactSelect(
-                  key: ValueKey('echo-sub-value-$index'),
-                  value: value.value,
-                  menuMaxHeight: _statMenuHeight,
-                  choices: {
-                    for (final tier in tiers)
-                      tier.value: statText(StatValue(value.stat, tier.value)),
-                  },
-                  onChanged: select,
-                ),
-                matches,
+              width: 84,
+              child: CompactSelect(
+                key: ValueKey('echo-sub-value-$index'),
+                value: value.value,
+                menuMaxHeight: _statMenuHeight,
+                highlighted: matches,
+                choices: {
+                  for (final tier in tiers)
+                    tier.value: statText(StatValue(value.stat, tier.value)),
+                },
+                onChanged: select,
               ),
             ),
             const SizedBox(width: 4),
@@ -226,13 +224,14 @@ class EchoFields extends StatelessWidget {
     final main = draft.enteredMain;
     final secondary = main[1];
     final used = draft.sub.map((value) => value.stat).toSet();
+    final secondaryMatches = _matchesMain(secondary.stat);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeading(
           '主词条',
           trailing: Wrap(
-            spacing: 4,
+            spacing: 5,
             children: [
               for (final cost in costs)
                 ChoiceChip(
@@ -259,38 +258,54 @@ class EchoFields extends StatelessWidget {
         GridFields([
           FieldLabel(
             '第一主词条 · ${statText(main.first)}',
-            _highlight(
-              CompactSelect(
-                key: const ValueKey('echo-main-stat'),
-                value: draft.primary,
-                menuMaxHeight: _statMenuHeight,
-                choices: _primaryChoices,
-                onChanged: (stat) => onChanged(draft.copyWith(primary: stat)),
-              ),
-              _matchesMain(draft.primary),
+            CompactSelect(
+              key: const ValueKey('echo-main-stat'),
+              value: draft.primary,
+              menuMaxHeight: _statMenuHeight,
+              highlighted: _matchesMain(draft.primary),
+              choices: _primaryChoices,
+              onChanged: (stat) => onChanged(draft.copyWith(primary: stat)),
             ),
           ),
           FieldLabel(
             '固定主词条',
             Container(
-              height: 34,
+              height: 35,
               alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
-                color: fieldColor,
+                color: secondaryMatches
+                    ? accentSoftBg.withValues(alpha: 0.6)
+                    : fieldColor,
                 border: Border.all(
-                  color: _matchesMain(secondary.stat) ? accent : lineColor,
+                  color: secondaryMatches ? accentBorder : lineColor,
                 ),
-                borderRadius: BorderRadius.circular(7),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 '${statTitle(secondary.stat)} ${statText(secondary)}',
+                style: TextStyle(
+                  color: secondaryMatches ? accent : lightText,
+                  fontSize: 12,
+                  fontWeight: secondaryMatches ? FontWeight.w600 : null,
+                  fontFeatures: tabularFigures,
+                ),
               ),
             ),
           ),
         ]),
-        const SizedBox(height: 10),
-        SectionHeading('已开副词条', trailing: Text('${draft.sub.length} / 5')),
+        const SizedBox(height: 12),
+        SectionHeading(
+          '已开副词条',
+          trailing: Text(
+            '${draft.sub.length} / 5',
+            style: const TextStyle(
+              color: muted,
+              fontSize: 12,
+              fontFeatures: tabularFigures,
+            ),
+          ),
+        ),
         for (final (index, value) in draft.sub.indexed)
           _subRow(index, value, used),
         if (draft.sub.length < 5)
@@ -458,6 +473,10 @@ class _EchoEditorState extends State<_EchoEditor> {
             child: const Text('取消'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: dangerText,
+              foregroundColor: const Color(0xFF2A0C0B),
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('确认删除'),
           ),
@@ -539,7 +558,11 @@ class _EchoEditorState extends State<_EchoEditor> {
     ),
     actions: [
       if (widget.existing != null)
-        TextButton(onPressed: _remove, child: const Text('删除声骸')),
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: dangerText),
+          onPressed: _remove,
+          child: const Text('删除声骸'),
+        ),
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('取消'),

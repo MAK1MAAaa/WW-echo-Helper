@@ -93,44 +93,80 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
       key: const ValueKey('character-panel'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: stats != null
+            ? MainAxisAlignment.spaceBetween
+            : MainAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 6,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text('${character.name} · ${character.attr} · Lv.90 · 满技能'),
               Wrap(
-                spacing: 5,
-                runSpacing: 4,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
                 children: [
-                  OutlinedButton(
-                    key: const ValueKey('loadout-effects'),
-                    onPressed: _openEffects,
-                    child: const Text('技能与套装'),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        margin: const EdgeInsets.only(right: 7),
+                        decoration: BoxDecoration(
+                          color: elementColor(character.attr),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      Flexible(
+                        child: Text(
+                          '${character.name} · ${character.attr} · Lv.90 · 满技能',
+                          style: const TextStyle(
+                            color: lightText,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  if (stats != null)
-                    OutlinedButton(
-                      key: const ValueKey('character-panel-details'),
-                      onPressed: () => _showDetails(context, stats, preview!),
-                      child: const Text('属性明细'),
-                    ),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      OutlinedButton(
+                        key: const ValueKey('loadout-effects'),
+                        onPressed: _openEffects,
+                        child: const Text('技能与套装'),
+                      ),
+                      if (stats != null)
+                        OutlinedButton(
+                          key: const ValueKey('character-panel-details'),
+                          onPressed: () =>
+                              _showDetails(context, stats, preview!),
+                          child: const Text('属性明细'),
+                        ),
+                    ],
+                  ),
                 ],
               ),
+              const SizedBox(height: 10),
             ],
           ),
-          const SizedBox(height: 8),
           if (stats == null)
             const Text('暂无该角色的属性数据', style: TextStyle(color: muted))
           else
             for (final (index, stat) in displayStats.indexed)
               Container(
-                color: index.isEven ? fieldColor : null,
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                decoration: BoxDecoration(
+                  color: index.isEven ? fieldColor : null,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 child: Row(
                   children: [
-                    Expanded(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 136),
                       child: Text(
                         _statLabel(stat),
                         key: ValueKey('character-panel-label-$stat'),
@@ -143,48 +179,52 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                             : const TextStyle(color: muted, fontSize: 12),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      flex: 2,
-                      child: Wrap(
-                        alignment: WrapAlignment.end,
-                        runAlignment: WrapAlignment.end,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 3,
-                        children: [
-                          Text(
-                            _valueText(stat, stats.total[stat] ?? 0),
-                            key: ValueKey('character-panel-total-$stat'),
-                            style: TextStyle(
-                              color: highlightedStats.contains(stat)
-                                  ? accent
-                                  : lightText,
-                              fontWeight: FontWeight.w700,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Wrap(
+                          alignment: WrapAlignment.end,
+                          runAlignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 4,
+                          children: [
+                            Text(
+                              _valueText(stat, stats.total[stat] ?? 0),
+                              key: ValueKey('character-panel-total-$stat'),
+                              style: TextStyle(
+                                color: highlightedStats.contains(stat)
+                                    ? accent
+                                    : lightText,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: tabularFigures,
+                              ),
                             ),
-                          ),
-                          if (preview!.byStat[stat] case final amounts?)
-                            _BonusValue(stat, preview.total[stat]!, amounts),
-                        ],
+                            if (preview!.byStat[stat] case final amounts?)
+                              _BonusValue(stat, preview.total[stat]!, amounts),
+                          ],
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-          if (sources.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 10,
-              runSpacing: 3,
-              children: [
-                for (final source in EffectSource.values)
-                  if (sources.contains(source))
-                    Text(
-                      source.label,
-                      style: TextStyle(color: source.color, fontSize: 11),
-                    ),
-              ],
+          if (sources.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 3,
+                children: [
+                  for (final source in EffectSource.values)
+                    if (sources.contains(source))
+                      Text(
+                        source.label,
+                        style: TextStyle(color: source.color, fontSize: 11),
+                      ),
+                ],
+              ),
             ),
-          ],
         ],
       ),
     );
@@ -235,6 +275,10 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                   ),
                   children: [
                     TableRow(
+                      decoration: BoxDecoration(
+                        color: fieldColor,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
                       children: [
                         for (final (index, heading) in [
                           '属性',
@@ -245,7 +289,12 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                           '原面板',
                           if (hasBonuses) '加成后',
                         ].indexed)
-                          _tableCell(heading, index, color: muted),
+                          _tableCell(
+                            heading,
+                            index,
+                            color: muted,
+                            weight: FontWeight.w600,
+                          ),
                       ],
                     ),
                     for (final stat in ordered)
@@ -346,12 +395,22 @@ class _BonusValue extends StatelessWidget {
 String _signedStat(String stat, double value) =>
     '${value >= 0 ? '+' : ''}${_valueText(stat, value)}';
 
-Widget _tableCell(String text, int column, {Color? color}) => Padding(
-  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+Widget _tableCell(
+  String text,
+  int column, {
+  Color? color,
+  FontWeight? weight,
+}) => Padding(
+  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
   child: Text(
     text,
     textAlign: column == 0 ? TextAlign.left : TextAlign.right,
-    style: TextStyle(color: color, fontSize: 12),
+    style: TextStyle(
+      color: color ?? lightText,
+      fontSize: 12,
+      fontWeight: weight,
+      fontFeatures: tabularFigures,
+    ),
   ),
 );
 

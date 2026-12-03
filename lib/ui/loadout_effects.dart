@@ -12,10 +12,10 @@ extension EffectSourceStyle on EffectSource {
   };
 
   Color get color => switch (this) {
-    EffectSource.inherent => const Color(0xfff2bf84),
-    EffectSource.weapon => const Color(0xff8bccf2),
-    EffectSource.sonata => const Color(0xffc4a5fc),
-    EffectSource.echo => const Color(0xfff3a6bd),
+    EffectSource.inherent => const Color(0xFFF6C270),
+    EffectSource.weapon => const Color(0xFF6DD5FA),
+    EffectSource.sonata => const Color(0xFFC99BFF),
+    EffectSource.echo => const Color(0xFFFF8EA8),
   };
 }
 
@@ -166,6 +166,7 @@ class LoadoutEffectDetails extends StatelessWidget {
     };
     return Panel(
       tint: fieldColor,
+      borderColor: lineColor,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -173,7 +174,21 @@ class LoadoutEffectDetails extends StatelessWidget {
             owner.name,
             trailing: status == null
                 ? null
-                : Text(status, style: const TextStyle(color: muted)),
+                : Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: panelColor,
+                      border: Border.all(color: lineColor),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Text(
+                      status,
+                      style: const TextStyle(color: muted, fontSize: 11),
+                    ),
+                  ),
           ),
           if (owner.effects.isEmpty)
             const Text('暂无图鉴说明', style: TextStyle(color: muted)),
@@ -202,6 +217,7 @@ class LoadoutEffectDetails extends StatelessWidget {
       children: [
         Wrap(
           spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
               effect.name,
@@ -211,14 +227,38 @@ class LoadoutEffectDetails extends StatelessWidget {
               ),
             ),
             if (owner.source == EffectSource.sonata)
-              Text(
-                applies ? '件数达标' : '件数不足',
-                style: const TextStyle(color: muted),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 1.5,
+                ),
+                decoration: BoxDecoration(
+                  color: applies ? positiveBg : panelColor,
+                  border: Border.all(
+                    color: applies ? positiveBorder : lineColor,
+                  ),
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: Text(
+                  applies ? '件数达标' : '件数不足',
+                  style: TextStyle(
+                    color: applies ? positiveColor : muted,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
           ],
         ),
-        const SizedBox(height: 4),
-        Text(effect.description),
+        const SizedBox(height: 5),
+        Text(
+          effect.description,
+          style: const TextStyle(
+            color: lightText,
+            fontSize: 12.5,
+            height: 1.45,
+          ),
+        ),
         if (applies && permanent.isNotEmpty && onToggle != null) ...[
           const SizedBox(height: 6),
           Text(

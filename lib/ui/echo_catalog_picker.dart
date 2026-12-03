@@ -147,11 +147,20 @@ class _EchoCatalogPickerState extends State<_EchoCatalogPicker> {
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 9,
                           ),
-                          title: Text(echo.name),
+                          title: Text(
+                            echo.name,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
                           subtitle: setNames.isEmpty
                               ? null
-                              : Text(setNames.join(' · ')),
-                          trailing: Text('${echo.cost}C'),
+                              : Text(
+                                  setNames.join(' · '),
+                                  style: const TextStyle(
+                                    color: muted,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                          trailing: GradeChip('${echo.cost}C'),
                           selected: selected,
                           onTap: () => _select(echo),
                         );

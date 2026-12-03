@@ -191,11 +191,29 @@ class _HomeState extends State<_Home> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            message,
-            style: TextStyle(color: error ? warningText : lightText),
+          backgroundColor: error ? dangerBg : panelElevated,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: error ? dangerBorder : lineStrong),
+            borderRadius: BorderRadius.circular(10),
           ),
-          backgroundColor: error ? const Color(0xff382e23) : panelColor,
+          content: Row(
+            children: [
+              Icon(
+                error
+                    ? Icons.error_outline_rounded
+                    : Icons.check_circle_outline_rounded,
+                size: 18,
+                color: error ? dangerText : positiveColor,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  message,
+                  style: TextStyle(color: error ? dangerText : lightText),
+                ),
+              ),
+            ],
+          ),
         ),
       );
   }
@@ -322,18 +340,47 @@ class _HomeState extends State<_Home> {
           title: const Text('导入声骸库'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '文件包含 ${incoming.echoes.length} 件声骸和 ${incoming.loadouts.length} 份配装。',
-              ),
-              if (stock != null)
-                Text(
-                  '背包余量 ${stock.experience ?? '—'} 经验 · ${stock.tuners ?? '—'} 调谐器',
+              Container(
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: fieldColor,
+                  border: Border.all(color: lineColor),
+                  borderRadius: BorderRadius.circular(9),
                 ),
-              if (mode != null) Text('资源倾向 ${resourceModeLabel(mode)}'),
-              const SizedBox(height: 8),
-              const Text('合并时同 ID 声骸、同角色预设配装及文件中提供的资源设置以导入文件为准。替换会覆盖本地档案。'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '文件包含 ${incoming.echoes.length} 件声骸和 ${incoming.loadouts.length} 份配装。',
+                      style: const TextStyle(
+                        color: lightText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (stock != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '背包余量 ${stock.experience ?? '—'} 经验 · ${stock.tuners ?? '—'} 调谐器',
+                        style: const TextStyle(color: muted, fontSize: 12),
+                      ),
+                    ],
+                    if (mode != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '资源倾向 ${resourceModeLabel(mode)}',
+                        style: const TextStyle(color: accent, fontSize: 12),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                '合并时同 ID 声骸、同角色预设配装及文件中提供的资源设置以导入文件为准。替换会覆盖本地档案。',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
             ],
           ),
           actions: [
@@ -377,64 +424,106 @@ class _HomeState extends State<_Home> {
   }
 
   Widget _header() {
-    final workspace = Wrap(
-      spacing: 5,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        for (final (index, label) in ['止损计算', '角色配装', '声骸仓库'].indexed)
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: _tab == index ? accent : muted,
-            ),
-            onPressed: () => setState(() => _tab = index),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontWeight: _tab == index ? FontWeight.bold : FontWeight.normal,
+    final workspace = Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: fieldColor,
+        border: Border.all(color: lineColor),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final (index, label) in ['止损计算', '角色配装', '声骸仓库'].indexed)
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 30),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 6,
+                ),
+                foregroundColor: _tab == index ? accent : muted,
+                backgroundColor: _tab == index
+                    ? panelElevated
+                    : Colors.transparent,
+                side: _tab == index
+                    ? const BorderSide(color: accentBorder)
+                    : BorderSide.none,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(7),
+                ),
+              ),
+              onPressed: () => setState(() => _tab = index),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: _tab == index ? FontWeight.w700 : FontWeight.w500,
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
     final files = Wrap(
-      spacing: 6,
+      spacing: 7,
       children: [
-        OutlinedButton(
+        OutlinedButton.icon(
           onPressed: _busy ? null : _import,
-          child: const Text('导入 JSON'),
+          icon: const Icon(Icons.file_upload_outlined, size: 15),
+          label: const Text('导入 JSON'),
         ),
-        OutlinedButton(
+        OutlinedButton.icon(
           onPressed: _canEdit ? _export : null,
-          child: const Text('导出 JSON'),
+          icon: const Icon(Icons.file_download_outlined, size: 15),
+          label: const Text('导出 JSON'),
         ),
       ],
     );
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xff11181c),
+        color: headerColor,
         border: Border(bottom: BorderSide(color: lineColor)),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          const brand = Row(
+          final brand = Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.graphic_eq, color: accent, size: 21),
-              SizedBox(width: 6),
-              Text(
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: accentSoftBg,
+                  border: Border.all(color: accentBorder),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.graphic_eq, color: accent, size: 18),
+              ),
+              const SizedBox(width: 9),
+              const Text(
                 '声骸助手',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                style: TextStyle(
+                  color: lightText,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  letterSpacing: 0.3,
+                ),
               ),
             ],
           );
-          if (constraints.maxWidth < 530) {
+          if (constraints.maxWidth < 560) {
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [brand, files],
                 ),
+                const SizedBox(height: 8),
                 Align(alignment: Alignment.centerLeft, child: workspace),
               ],
             );
@@ -448,7 +537,7 @@ class _HomeState extends State<_Home> {
   }
 
   Widget _page(Widget body) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(19, 11, 19, 16),
+    padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
     child: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1280),
@@ -457,12 +546,30 @@ class _HomeState extends State<_Home> {
           children: [
             if (_loadError case final error?) ...[
               Panel(
-                child: Text(
-                  '本地档案读取失败，可通过 JSON 恢复。$error',
-                  style: const TextStyle(color: warningText),
+                tint: warningBg,
+                borderColor: warningBorder,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      color: warningText,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '本地档案读取失败，可通过 JSON 恢复。$error',
+                        style: const TextStyle(color: warningText),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 9),
+              const SizedBox(height: 11),
             ],
             body,
           ],
