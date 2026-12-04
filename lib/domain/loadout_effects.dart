@@ -63,6 +63,18 @@ class LoadoutEffect {
   final List<EffectBonus> bonuses;
 }
 
+class SonataSlotConflict {
+  const SonataSlotConflict({
+    required this.set,
+    required this.speciesKey,
+    required this.conflictingSlots,
+  });
+
+  final SonataSet set;
+  final String speciesKey;
+  final List<int> conflictingSlots;
+}
+
 class LoadoutEffectOwner {
   const LoadoutEffectOwner({
     required this.source,
@@ -72,8 +84,10 @@ class LoadoutEffectOwner {
     required this.characterId,
     this.equippedEchoIds = const {},
     this.setCount = 0,
+    int? equippedSetCount,
+    this.duplicateSpecies = const [],
     this.slot,
-  });
+  }) : equippedSetCount = equippedSetCount ?? setCount;
 
   final EffectSource source;
   final String id;
@@ -82,6 +96,8 @@ class LoadoutEffectOwner {
   final int characterId;
   final Set<String> equippedEchoIds;
   final int setCount;
+  final int equippedSetCount;
+  final List<String> duplicateSpecies;
   final int? slot;
 
   bool applies(LoadoutEffect effect, {int resonanceLevel = 0}) =>
@@ -186,21 +202,98 @@ class LoadoutEffectsCatalog {
   final Map<String, List<LoadoutEffect>> sets;
   final Map<String, List<LoadoutEffect>> echoes;
 
+  String? echoSpeciesKey(Echo echo, EchoEncyclopedia encyclopedia) {
+    final species = encyclopedia.speciesOf(echo);
+    final baseId = species == null
+        ? null
+        : echoes[species.id]?.firstOrNull?.baseEchoId;
+    final rawName =
+        encyclopedia.echoesById[baseId]?.name ??
+        species?.name ??
+        echo.name.trim();
+    final canonical = canonicalEchoSpeciesName(rawName);
+    return canonical.isEmpty ? null : canonical;
+  }
+
+  Map<int, SonataSlotConflict> sonataDuplicates(
+    List<Echo?> equipped,
+    EchoEncyclopedia encyclopedia,
+  ) {
+    final grouped = <(String, String), ({SonataSet set, List<int> slots})>{};
+    for (final (slot, echo) in equipped.indexed) {
+      if (echo == null) continue;
+      final sonata = encyclopedia.setOf(echo);
+      final speciesKey = echoSpeciesKey(echo, encyclopedia);
+      if (sonata == null || speciesKey == null) continue;
+      final entry = grouped.putIfAbsent((
+        sonata.id,
+        speciesKey,
+      ), () => (set: sonata, slots: <int>[]));
+      entry.slots.add(slot);
+    }
+    final conflicts = <int, SonataSlotConflict>{};
+    for (final entry in grouped.entries) {
+      final slots = entry.value.slots;
+      if (slots.length < 2) continue;
+      final speciesKey = entry.key.$2;
+      for (final slot in slots) {
+        conflicts[slot] = SonataSlotConflict(
+          set: entry.value.set,
+          speciesKey: speciesKey,
+          conflictingSlots: List<int>.unmodifiable([
+            for (final other in slots)
+              if (other != slot) other,
+          ]),
+        );
+      }
+    }
+    return Map<int, SonataSlotConflict>.unmodifiable(conflicts);
+  }
+
+  SonataSlotConflict? sonataConflictForCandidate(
+    Echo candidate,
+    List<Echo?> equipped,
+    int targetSlot,
+    EchoEncyclopedia encyclopedia,
+  ) {
+    final sonata = encyclopedia.setOf(candidate);
+    final speciesKey = echoSpeciesKey(candidate, encyclopedia);
+    if (sonata == null || speciesKey == null) return null;
+    final conflicting = <int>[];
+    for (final (slot, other) in equipped.indexed) {
+      if (slot == targetSlot || other == null) continue;
+      if (encyclopedia.setOf(other)?.id != sonata.id) continue;
+      if (echoSpeciesKey(other, encyclopedia) == speciesKey) {
+        conflicting.add(slot);
+      }
+    }
+    if (conflicting.isEmpty) return null;
+    return SonataSlotConflict(
+      set: sonata,
+      speciesKey: speciesKey,
+      conflictingSlots: List<int>.unmodifiable(conflicting),
+    );
+  }
+
   List<LoadoutEffectOwner> forLoadout(
     Character character,
     Weapon? weapon,
     List<Echo?> equipped,
     EchoEncyclopedia encyclopedia,
   ) {
-    final setMembers = <SonataSet, Set<String>>{};
+    final setSpeciesCounts = <SonataSet, Map<String, int>>{};
     final skills = <LoadoutEffectOwner>[];
     final speciesBySlot = [
       for (final echo in equipped)
         if (echo == null) null else encyclopedia.speciesOf(echo),
     ];
-    final equippedEchoIds = {
+    final equippedEchoIds = <String>{
       for (final species in speciesBySlot)
-        if (species != null) species.id,
+        if (species != null) ...[
+          species.id,
+          if (echoes[species.id]?.firstOrNull?.baseEchoId case final baseId?)
+            baseId,
+        ],
     };
     for (final (slot, echo) in equipped.indexed) {
       if (echo == null) continue;
@@ -208,13 +301,11 @@ class LoadoutEffectsCatalog {
       final sonata = encyclopedia.setOf(echo);
       final name = species?.name ?? echo.name.trim();
       final effects = echoes[species?.id] ?? const <LoadoutEffect>[];
-      if (sonata != null && name.isNotEmpty) {
-        // 异相是同种声骸的外观，合鸣件数按种类计算。
-        final baseId = effects.firstOrNull?.baseEchoId;
-        final baseName = encyclopedia.echoesById[baseId]?.name ?? name;
-        (setMembers[sonata] ??= {}).add(
-          baseName.replaceFirst(_phantomPrefix, ''),
-        );
+      final speciesKey = echoSpeciesKey(echo, encyclopedia);
+      if (sonata != null && speciesKey != null) {
+        // 异相是同种声骸的外观，合鸣件数按种类去重计数；其他前缀视为不同声骸。
+        final counts = setSpeciesCounts.putIfAbsent(sonata, () => {});
+        counts[speciesKey] = (counts[speciesKey] ?? 0) + 1;
       }
       skills.add(
         LoadoutEffectOwner(
@@ -247,12 +338,20 @@ class LoadoutEffectsCatalog {
           characterId: character.id,
           equippedEchoIds: equippedEchoIds,
         ),
-      for (final MapEntry(key: set, value: members) in setMembers.entries)
+      for (final MapEntry(key: set, value: counts) in setSpeciesCounts.entries)
         LoadoutEffectOwner(
           source: EffectSource.sonata,
           id: set.id,
           name: set.name,
-          setCount: members.length,
+          setCount: counts.length,
+          equippedSetCount: counts.values.fold<int>(
+            0,
+            (sum, count) => sum + count,
+          ),
+          duplicateSpecies: List<String>.unmodifiable([
+            for (final item in counts.entries)
+              if (item.value > 1) item.key,
+          ]),
           effects: sets[set.id] ?? const [],
           characterId: character.id,
           equippedEchoIds: equippedEchoIds,
@@ -271,7 +370,14 @@ class LoadoutEffectsCatalog {
   }
 }
 
-final _phantomPrefix = RegExp(r'^异相\s*[·・：:]\s*');
+final _phantomPrefix = RegExp(r'^异相(?:\s*[·・：:_-]\s*|\s*)');
+
+String canonicalEchoSpeciesName(String name) {
+  final trimmed = name.trim();
+  if (trimmed.isEmpty) return '';
+  final stripped = trimmed.replaceFirst(_phantomPrefix, '').trim();
+  return stripped.isEmpty ? trimmed : stripped;
+}
 
 Map<String, List<LoadoutEffect>> _readResonanceChains(Object? raw) =>
     raw is Map<String, Object?> && !raw.containsKey('resonanceChains')

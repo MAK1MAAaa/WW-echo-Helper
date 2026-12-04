@@ -16,6 +16,8 @@ class EchoSummaryCard extends StatelessWidget {
     this.onEdit,
     this.onSelect,
     this.scoreLabel,
+    this.warningBadge,
+    this.warningTooltip,
     this.selected = false,
   });
 
@@ -27,6 +29,8 @@ class EchoSummaryCard extends StatelessWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onSelect;
   final String? scoreLabel;
+  final String? warningBadge;
+  final String? warningTooltip;
   final bool selected;
 
   void _showDetails(BuildContext context) {
@@ -66,7 +70,13 @@ class EchoSummaryCard extends StatelessWidget {
     );
     final details = EchoStatDetails(echo: echo, preset: preset, attr: attr);
     final shape = RoundedRectangleBorder(
-      side: BorderSide(color: selected ? accent : lineStrong),
+      side: BorderSide(
+        color: warningBadge != null
+            ? warningBorder
+            : selected
+            ? accent
+            : lineStrong,
+      ),
       borderRadius: BorderRadius.circular(10),
     );
     final edit = onEdit;
@@ -114,6 +124,10 @@ class EchoSummaryCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
+                if (warningTooltip case final warning?) ...[
+                  Text(warning, style: const TextStyle(color: warningText)),
+                  const SizedBox(height: 6),
+                ],
                 details,
               ],
             ),
@@ -191,6 +205,31 @@ class EchoSummaryCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 11, color: muted),
                     ),
+                    if (warningBadge case final label?) ...[
+                      const SizedBox(height: 5),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: warningBg,
+                            border: Border.all(color: warningBorder),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            label,
+                            style: const TextStyle(
+                              color: warningText,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                     if (edit == null) ...[const SizedBox(height: 6), rating],
                   ],
                 ),
@@ -223,6 +262,7 @@ Future<void> showEchoPreview(
   required List<LoadoutEffectOwner> effects,
   required ScoringPreset preset,
   required String attr,
+  String? sonataWarning,
 }) => showDialog<void>(
   context: context,
   builder: (context) => AlertDialog(
@@ -256,6 +296,10 @@ Future<void> showEchoPreview(
                         ),
                     ],
                   ),
+                  if (sonataWarning != null) ...[
+                    const SizedBox(height: 8),
+                    SonataDuplicateWarning(sonataWarning),
+                  ],
                   const Divider(),
                   const StatTierLegend(),
                   const SizedBox(height: 8),

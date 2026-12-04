@@ -221,8 +221,13 @@ class LoadoutEffectDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasDuplicateSpecies =
+        owner.source == EffectSource.sonata &&
+        owner.duplicateSpecies.isNotEmpty;
     final status = switch (owner.source) {
       EffectSource.weapon => '谐振 1 阶',
+      EffectSource.sonata when hasDuplicateSpecies =>
+        '有效 ${owner.setCount} 件 / 已装 ${owner.equippedSetCount} 件',
       EffectSource.sonata => '已装备 ${owner.setCount} 件',
       EffectSource.echo => owner.slot == 0 ? '首位声骸' : '槽位 ${owner.slot! + 1}',
       _ => null,
@@ -244,16 +249,29 @@ class LoadoutEffectDetails extends StatelessWidget {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: panelColor,
-                        border: Border.all(color: lineColor),
+                        color: hasDuplicateSpecies ? warningBg : panelColor,
+                        border: Border.all(
+                          color: hasDuplicateSpecies
+                              ? warningBorder
+                              : lineColor,
+                        ),
                         borderRadius: BorderRadius.circular(5),
                       ),
                       child: Text(
                         status,
-                        style: const TextStyle(color: muted, fontSize: 11),
+                        style: TextStyle(
+                          color: hasDuplicateSpecies ? warningText : muted,
+                          fontSize: 11,
+                        ),
                       ),
                     ),
             ),
+          if (hasDuplicateSpecies) ...[
+            SonataDuplicateWarning(
+              '同种声骸不重复计入套装（异相与本体视为同种）：${owner.duplicateSpecies.join('、')}',
+            ),
+            const SizedBox(height: 8),
+          ],
           if (owner.effects.isEmpty)
             const Text('暂无图鉴说明', style: TextStyle(color: muted)),
           for (final (index, effect) in owner.effects.indexed) ...[
@@ -350,6 +368,34 @@ class LoadoutEffectDetails extends StatelessWidget {
       ],
     );
   }
+}
+
+class SonataDuplicateWarning extends StatelessWidget {
+  const SonataDuplicateWarning(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    decoration: BoxDecoration(
+      color: warningBg,
+      border: Border.all(color: warningBorder),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.warning_amber_rounded, color: warningText, size: 16),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            message,
+            style: const TextStyle(color: warningText, fontSize: 11),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 String _bonusLabel(Iterable<EffectBonus> bonuses) => bonuses

@@ -19,6 +19,12 @@ import 'weapon_picker.dart';
 typedef SlotTarget = ({int characterId, String presetFile, int index});
 typedef LibraryMutation = Library Function(Library current);
 
+String _sonataWarning(SonataSlotConflict conflict) {
+  final slots = conflict.conflictingSlots.map((slot) => slot + 1).join('、');
+  return '与槽位 $slots 的「${conflict.speciesKey}」同种，在「${conflict.set.name}」中只计一件。'
+      '异相与本体视为同种，其他前缀不受影响。';
+}
+
 Loadout? _loadoutFor(Library library, int characterId, String presetFile) =>
     library.loadouts
         .where(
@@ -128,9 +134,21 @@ class CollectionPage extends StatelessWidget {
     required int index,
     required Echo? current,
     required List<Echo> choices,
+    required List<Echo?> equipped,
     required Map<String, String?> setNames,
     required int remainingCost,
   }) async {
+    final duplicateWarnings = <String, String>{
+      for (final echo in choices)
+        if (loadoutEffects.sonataConflictForCandidate(
+              echo,
+              equipped,
+              index,
+              encyclopedia,
+            )
+            case final conflict?)
+          echo.id: _sonataWarning(conflict),
+    };
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -171,6 +189,7 @@ class CollectionPage extends StatelessWidget {
                   character: character,
                   preset: preset,
                   setNames: setNames,
+                  duplicateWarnings: duplicateWarnings,
                   initialDescending: true,
                   heading: '可选声骸',
                   selectedId: current?.id,
@@ -209,6 +228,7 @@ class CollectionPage extends StatelessWidget {
     final weapon = assignedWeapon?.type == weaponType ? assignedWeapon : null;
     final byId = {for (final echo in library.echoes) echo.id: echo};
     final equipped = slotIds.map((id) => byId[id]).toList();
+    final duplicates = loadoutEffects.sonataDuplicates(equipped, encyclopedia);
     final total = scoreLoadout(preset, equipped, character.attr);
     final usedCost = equipped.fold(0, (sum, echo) => sum + (echo?.cost ?? 0));
     final stats = characterStats.byId[character.id];
@@ -321,6 +341,10 @@ class CollectionPage extends StatelessWidget {
         for (final (index, echo) in equipped.indexed)
           () {
             final remainingCost = 12 - usedCost + (echo?.cost ?? 0);
+            final conflict = duplicates[index];
+            final sonataWarning = conflict == null
+                ? null
+                : _sonataWarning(conflict);
             final choices = [
               for (final item in library.echoes)
                 if ((item.id == echo?.id || !slotIds.contains(item.id)) &&
@@ -334,6 +358,7 @@ class CollectionPage extends StatelessWidget {
               setNames: setNames,
               preset: preset,
               attr: character.attr,
+              sonataWarning: sonataWarning,
               hasChoices: choices.isNotEmpty,
               canEdit: canEdit,
               onPreview: echo == null
@@ -345,6 +370,7 @@ class CollectionPage extends StatelessWidget {
                       echo: echo,
                       score: total.entries[index],
                       setName: setNames[echo.id],
+                      sonataWarning: sonataWarning,
                       effects: [
                         ?echoEffects[echo.id],
                         ?setEffects[encyclopedia.setOf(echo)?.id],
@@ -357,6 +383,7 @@ class CollectionPage extends StatelessWidget {
                 index: index,
                 current: echo,
                 choices: choices,
+                equipped: equipped,
                 setNames: setNames,
                 remainingCost: remainingCost,
               ),
@@ -873,15 +900,17 @@ class _LoadoutTotal extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 5),
-          Row(
-            children: [
-              for (var i = 0; i < 5; i++)
-                Expanded(
-                  child: _SlotBar(slotIndex: i, score: total.entries[i]),
-                ),
-            ],
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, entry) in total.entries.indexed)
+                  Expanded(
+                    child: _SlotBar(slotIndex: index, score: entry),
+                  ),
+              ],
+            ),
           ),
-          const Spacer(),
           const Divider(height: 14),
           _SummaryProgress(
             label: 'COST',
@@ -910,42 +939,108 @@ class _SlotBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final entry = score;
     final ratio = entry == null ? 0.0 : (entry.score / 50).clamp(0.0, 1.0);
-    final barColor = entry == null
-        ? subtleText
-        : entry.score >= 35
-        ? positiveColor
-        : accent;
+    final gradeColor = entry == null
+        ? null
+        : GradeChip.paletteFor(entry.grade).fg;
+    final points = entry?.score.toStringAsFixed(2);
+    // 液面线可能穿过标签，描边让文字边缘仍落在深色背景上。
+    const labelOutline = [
+      Shadow(color: fieldColor, offset: Offset(-1, 0)),
+      Shadow(color: fieldColor, offset: Offset(1, 0)),
+      Shadow(color: fieldColor, offset: Offset(0, -1)),
+      Shadow(color: fieldColor, offset: Offset(0, 1)),
+    ];
     return Tooltip(
       message: entry == null
           ? '槽位 ${slotIndex + 1} · 未装备'
-          : '槽位 ${slotIndex + 1} · ${entry.score.toStringAsFixed(2)} 分 (${entry.grade})',
+          : '槽位 ${slotIndex + 1} · $points 分 (${entry.grade})',
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            height: 22,
-            margin: const EdgeInsets.symmetric(horizontal: 2),
-            decoration: BoxDecoration(
-              color: fieldColor,
-              border: Border.all(color: entry == null ? lineColor : lineStrong),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            alignment: Alignment.bottomCenter,
-            child: entry == null
-                ? null
-                : FractionallySizedBox(
-                    heightFactor: math.max(ratio, 0.14),
-                    widthFactor: 1,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: barColor,
-                        borderRadius: BorderRadius.circular(3),
+          Expanded(
+            child: ConstrainedBox(
+              key: ValueKey('loadout-slot-bar-$slotIndex'),
+              constraints: const BoxConstraints(minHeight: 72),
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 2),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: fieldColor,
+                  border: Border.all(
+                    color: entry == null ? lineColor : lineStrong,
+                  ),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (gradeColor != null && ratio > 0)
+                      FractionallySizedBox(
+                        alignment: Alignment.bottomCenter,
+                        heightFactor: ratio,
+                        widthFactor: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                gradeColor.withValues(alpha: 0.26),
+                                gradeColor.withValues(alpha: 0.14),
+                              ],
+                            ),
+                            border: Border(
+                              top: BorderSide(color: gradeColor, width: 2),
+                            ),
+                          ),
+                        ),
+                      ),
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 1),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: entry == null
+                              ? const Text(
+                                  '—',
+                                  style: TextStyle(color: subtleText),
+                                )
+                              : Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      points!,
+                                      style: const TextStyle(
+                                        color: lightText,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: tabularFigures,
+                                        shadows: labelOutline,
+                                      ),
+                                    ),
+                                    Text(
+                                      entry.grade,
+                                      style: TextStyle(
+                                        color: gradeColor,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w700,
+                                        shadows: labelOutline,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 3),
           Text(
             '${slotIndex + 1}',
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: entry == null ? subtleText : muted,
               fontSize: 10,
@@ -1012,6 +1107,7 @@ class _EchoSlot extends StatelessWidget {
     required this.setNames,
     required this.preset,
     required this.attr,
+    required this.sonataWarning,
     required this.hasChoices,
     required this.canEdit,
     required this.onPreview,
@@ -1025,6 +1121,7 @@ class _EchoSlot extends StatelessWidget {
   final Map<String, String?> setNames;
   final ScoringPreset preset;
   final String attr;
+  final String? sonataWarning;
   final bool hasChoices;
   final bool canEdit;
   final VoidCallback? onPreview;
@@ -1035,6 +1132,7 @@ class _EchoSlot extends StatelessWidget {
   Widget build(BuildContext context) {
     final current = echo;
     final rating = score;
+    final setName = setNames[current?.id];
     final buttonStyle = OutlinedButton.styleFrom(
       minimumSize: const Size(0, 34),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -1042,7 +1140,11 @@ class _EchoSlot extends StatelessWidget {
     return _LoadoutCard(
       key: ValueKey('loadout-slot-card-$index'),
       color: current == null ? fieldColor : panelElevated,
-      borderColor: current == null ? lineColor : lineStrong,
+      borderColor: sonataWarning != null
+          ? warningBorder
+          : current == null
+          ? lineColor
+          : lineStrong,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1079,7 +1181,7 @@ class _EchoSlot extends StatelessWidget {
                 : Align(
                     alignment: Alignment.topCenter,
                     child: Tooltip(
-                      message: '预览槽位 ${index + 1} 的声骸',
+                      message: sonataWarning ?? '预览槽位 ${index + 1} 的声骸',
                       child: InkWell(
                         key: ValueKey('preview-echo-slot-$index'),
                         onTap: onPreview,
@@ -1105,16 +1207,51 @@ class _EchoSlot extends StatelessWidget {
                                 GradeChip('${current.cost}C'),
                               ],
                             ),
-                            if (setNames[current.id] case final setName?)
+                            if (setName != null || sonataWarning != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 2),
-                                child: Text(
-                                  setName,
-                                  style: const TextStyle(
-                                    color: accent,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                                child: Wrap(
+                                  spacing: 4,
+                                  runSpacing: 3,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (setName != null)
+                                      Text(
+                                        setName,
+                                        style: const TextStyle(
+                                          color: accent,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    if (sonataWarning != null)
+                                      Container(
+                                        key: ValueKey(
+                                          'loadout-slot-duplicate-$index',
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                          vertical: 1,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: warningBg,
+                                          border: Border.all(
+                                            color: warningBorder,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          '同种不计套装',
+                                          style: TextStyle(
+                                            color: warningText,
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             if (rating != null)

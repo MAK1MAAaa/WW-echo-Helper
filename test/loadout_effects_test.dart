@@ -87,6 +87,174 @@ void main() {
     });
   });
 
+  group('图鉴声骸与合鸣同种判定', () {
+    late EchoEncyclopedia encyclopedia;
+    late LoadoutEffectsCatalog effects;
+
+    setUpAll(() async {
+      final [echoData, catalogData] = await Future.wait([
+        _asset('loadout_echo_effects'),
+        _asset('echo_catalog'),
+      ]);
+      encyclopedia = EchoEncyclopedia.fromJson(catalogData);
+      effects = LoadoutEffectsCatalog.fromJson(
+        characterData: {'characters': <String, Object?>{}},
+        weaponData: {'weapons': <String, Object?>{}},
+        echoData: echoData,
+      );
+    });
+
+    Echo catalogEcho(String id, {String? setId}) {
+      final species = encyclopedia.echoesById[id]!;
+      return Echo(
+        id: id,
+        name: species.name,
+        cost: species.cost,
+        primary: '暴击',
+        mainValue: 0,
+        secondaryValue: 0,
+        sub: [],
+        catalogId: id,
+        setId: setId,
+      );
+    }
+
+    Iterable<LoadoutEffectOwner> sonatas(List<Echo?> equipped) => effects
+        .forLoadout(_role, null, equipped, encyclopedia)
+        .where((owner) => owner.source == EffectSource.sonata);
+
+    test('无冠者与有无分隔符的异相仅计为沉日劫明一件', () {
+      final original = catalogEcho('6000042');
+      const oldPhantom = Echo(
+        id: 'old-phantom',
+        name: '异相无冠者',
+        cost: 4,
+        primary: '暴击',
+        mainValue: 0,
+        secondaryValue: 0,
+        sub: [],
+        setName: '沉日劫明',
+      );
+
+      for (final phantom in [catalogEcho('6010042'), oldPhantom]) {
+        final equipped = [original, null, phantom];
+        final sonata = sonatas(equipped).single;
+        expect(sonata.name, '沉日劫明');
+        expect(sonata.setCount, 1);
+        expect(sonata.equippedSetCount, 2);
+        expect(sonata.duplicateSpecies, ['无冠者']);
+        expect(sonata.effects.where(sonata.applies), isEmpty);
+
+        final conflicts = effects.sonataDuplicates(equipped, encyclopedia);
+        expect(conflicts.keys, unorderedEquals([0, 2]));
+        expect(conflicts[0]!.conflictingSlots, [2]);
+        expect(conflicts[2]!.conflictingSlots, [0]);
+        expect(conflicts[2]!.speciesKey, '无冠者');
+      }
+    });
+
+    test('无冠者和梦魇·无冠者可同时计数，异相只匹配梦魇本体', () {
+      final original = catalogEcho('6000042');
+      final nightmare = catalogEcho('6000090');
+      final phantom = catalogEcho('6010090');
+      final equipped = [original, nightmare];
+      final sonata = sonatas(equipped).single;
+
+      expect(sonata.setCount, 2);
+      expect(sonata.equippedSetCount, 2);
+      expect(sonata.duplicateSpecies, isEmpty);
+      expect(sonata.effects.where(sonata.applies).map((e) => e.pieces), [2]);
+      expect(effects.sonataDuplicates(equipped, encyclopedia), isEmpty);
+      expect(
+        effects.sonataDuplicates([original, phantom], encyclopedia),
+        isEmpty,
+      );
+
+      final conflict = effects.sonataConflictForCandidate(
+        phantom,
+        [...equipped, null],
+        2,
+        encyclopedia,
+      )!;
+      expect(conflict.set.name, '沉日劫明');
+      expect(conflict.speciesKey, '梦魇·无冠者');
+      expect(conflict.conflictingSlots, [1]);
+      expect(
+        effects.sonataConflictForCandidate(phantom, equipped, 1, encyclopedia),
+        isNull,
+      );
+      expect(sonatas([nightmare, phantom]).single.duplicateSpecies, ['梦魇·无冠者']);
+    });
+
+    test('冠顶苍隼通过原型映射去重，分属不同合鸣时各计一件', () {
+      final reference = catalogEcho('6000194', setId: '27');
+      final sameSetPhantom = catalogEcho('6010194', setId: '27');
+      final otherSetPhantom = catalogEcho('6010194', setId: '28');
+
+      final duplicates = sonatas([reference, sameSetPhantom]).single;
+      expect(duplicates.setCount, 1);
+      expect(duplicates.equippedSetCount, 2);
+      expect(duplicates.duplicateSpecies, ['共鸣回响·冠顶苍隼']);
+      final phasedOnly = sonatas([sameSetPhantom]).single;
+      expect(phasedOnly.equippedEchoIds, {'6010194', '6000194'});
+
+      final equipped = [reference, otherSetPhantom];
+      final counts = sonatas(equipped);
+      expect(counts.map((owner) => (owner.id, owner.setCount)), [
+        ('27', 1),
+        ('28', 1),
+      ]);
+      expect(counts.expand((owner) => owner.duplicateSpecies), isEmpty);
+      expect(effects.sonataDuplicates(equipped, encyclopedia), isEmpty);
+      expect(
+        effects.sonataConflictForCandidate(
+          otherSetPhantom,
+          [reference, null],
+          1,
+          encyclopedia,
+        ),
+        isNull,
+      );
+    });
+
+    test('双极及小翼龙前缀在同类套装中保留完整名称', () {
+      for (final (left, right, setId) in [
+        ('6000179', '6000180', '26'),
+        ('6000101', '6000102', '16'),
+      ]) {
+        final equipped = [
+          catalogEcho(left, setId: setId),
+          catalogEcho(right, setId: setId),
+        ];
+        final sonata = sonatas(equipped).single;
+        expect(sonata.setCount, 2);
+        expect(sonata.equippedSetCount, 2);
+        expect(sonata.duplicateSpecies, isEmpty);
+        expect(effects.sonataDuplicates(equipped, encyclopedia), isEmpty);
+        for (final echo in equipped) {
+          expect(effects.echoSpeciesKey(echo, encyclopedia), echo.name);
+        }
+      }
+    });
+
+    test('每个图鉴异相均引用已有原型并使用相同的物种键', () {
+      final phantoms = encyclopedia.echoes.where(
+        (species) => species.name.startsWith('异相'),
+      );
+      expect(phantoms, isNotEmpty);
+      for (final phantom in phantoms) {
+        final baseId = effects.echoes[phantom.id]!.first.baseEchoId;
+        final original = encyclopedia.echoesById[baseId];
+        expect(original, isNotNull, reason: phantom.name);
+        expect(
+          effects.echoSpeciesKey(catalogEcho(phantom.id), encyclopedia),
+          original!.name,
+          reason: phantom.name,
+        );
+      }
+    });
+  });
+
   test('角色限定加成只对适用角色生效，并只提供其可用的条件选项', () {
     const otherRole = Character(
       id: 1302,

@@ -15,6 +15,7 @@ class EchoInventoryView extends StatefulWidget {
     this.heading,
     this.onEdit,
     this.onSelect,
+    this.duplicateWarnings = const {},
     this.selectedId,
     this.trailing,
   });
@@ -27,6 +28,7 @@ class EchoInventoryView extends StatefulWidget {
   final String? heading;
   final ValueChanged<Echo>? onEdit;
   final ValueChanged<Echo>? onSelect;
+  final Map<String, String> duplicateWarnings;
   final String? selectedId;
   final Widget? trailing;
 
@@ -39,6 +41,7 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
   String _set = '';
   int _cost = 0;
   String _main = '';
+  bool _hideDuplicates = false;
   late bool _descending;
   late Map<String, String> _setNamesById;
   late Map<String, String> _setChoices;
@@ -59,6 +62,7 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
         oldWidget.setNames != widget.setNames) {
       _refreshChoices();
     }
+    if (widget.duplicateWarnings.isEmpty) _hideDuplicates = false;
   }
 
   @override
@@ -112,6 +116,7 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
     _set = '';
     _cost = 0;
     _main = '';
+    _hideDuplicates = false;
   });
 
   @override
@@ -119,12 +124,18 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
     final echoes = widget.echoes;
     final query = _search.text.trim().toLowerCase();
     final hasFilters =
-        query.isNotEmpty || _set.isNotEmpty || _cost != 0 || _main.isNotEmpty;
+        query.isNotEmpty ||
+        _set.isNotEmpty ||
+        _cost != 0 ||
+        _main.isNotEmpty ||
+        _hideDuplicates;
     final rows = [
       for (final (index, echo) in echoes.indexed)
         if ((_set.isEmpty || _setKey(echo) == _set) &&
             (_cost == 0 || echo.cost == _cost) &&
             (_main.isEmpty || echo.primary == _main) &&
+            (!_hideDuplicates ||
+                !widget.duplicateWarnings.containsKey(echo.id)) &&
             echoTitle(echo).toLowerCase().contains(query))
           (
             index: index,
@@ -228,6 +239,14 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
                       style: const TextStyle(color: muted, fontSize: 12),
                     ),
                     const StatTierLegend(),
+                    if (widget.duplicateWarnings.isNotEmpty)
+                      FilterChip(
+                        key: const ValueKey('warehouse-hide-duplicates'),
+                        label: const Text('隐藏同种重复'),
+                        selected: _hideDuplicates,
+                        onSelected: (value) =>
+                            setState(() => _hideDuplicates = value),
+                      ),
                   ],
                 ),
               ),
@@ -249,6 +268,11 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
                   preset: widget.preset,
                   attr: widget.character.attr,
                   setNameOverride: widget.setNames?[row.echo.id],
+                  warningBadge:
+                      widget.duplicateWarnings.containsKey(row.echo.id)
+                      ? '同种已装 · 不计套装'
+                      : null,
+                  warningTooltip: widget.duplicateWarnings[row.echo.id],
                   onEdit: onEdit == null ? null : () => onEdit(row.echo),
                   onSelect: onSelect == null ? null : () => onSelect(row.echo),
                 ),
