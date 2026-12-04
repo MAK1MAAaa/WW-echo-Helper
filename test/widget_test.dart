@@ -953,7 +953,12 @@ void main() {
       primary: '暴击',
       mainValue: 22,
       secondaryValue: 150,
-      sub: [StatValue('暴击', 8.1), StatValue('防御', 40)],
+      sub: [
+        StatValue('暴击', 8.1),
+        StatValue('共鸣技能伤害加成', 9.4),
+        StatValue('共鸣效率', 8.4),
+        StatValue('防御', 40),
+      ],
     );
     final library = Library(echoes: [reference, echo]);
     await tester.pumpWidget(
@@ -1003,9 +1008,17 @@ void main() {
     await tester.pumpAndSettle();
 
     final crit = find.byKey(const ValueKey('echo-stat-comparison-sub-暴击'));
+    final skill = find.byKey(
+      const ValueKey('echo-stat-comparison-sub-共鸣技能伤害加成'),
+    );
+    final energy = find.byKey(const ValueKey('echo-stat-comparison-sub-共鸣效率'));
     final defense = find.byKey(const ValueKey('echo-stat-comparison-sub-防御'));
+    final fixedAtk = find.byKey(const ValueKey('echo-stat-comparison-main-攻击'));
     expect(tester.widget<Text>(crit).style?.color, accent);
+    expect(tester.widget<Text>(skill).style?.color, statTierAFg);
+    expect(tester.widget<Text>(energy).style?.color, statTierBFg);
     expect(tester.widget<Text>(defense).style?.color, lightText);
+    expect(tester.widget<Text>(fixedAtk).style?.color, statTierAFg);
     expect(find.text('8.1%'), findsOneWidget);
     await mouse.removePointer();
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1185,7 +1198,11 @@ void main() {
     for (final field in ['label', 'total']) {
       expect(attribute(field, '攻击').style?.color, accent);
       expect(attribute(field, '冷凝伤害加成').style?.color, accent);
-      expect(attribute(field, '共鸣技能伤害加成').style?.color, isNot(accent));
+      expect(attribute(field, '普攻伤害加成').style?.color, statTierAFg);
+      expect(
+        attribute(field, '共鸣技能伤害加成').style?.color,
+        field == 'label' ? muted : lightText,
+      );
     }
     await tester.tap(find.widgetWithText(DropdownButton<String>, '洛瑟菈-霜渐'));
     await tester.pumpAndSettle();
@@ -1193,9 +1210,17 @@ void main() {
     await tester.pumpAndSettle();
 
     for (final field in ['label', 'total']) {
-      expect(attribute(field, '共鸣技能伤害加成').style?.color, accent);
-      expect(attribute(field, '共鸣技能伤害加成').style?.fontWeight, FontWeight.w700);
-      expect(attribute(field, '生命').style?.color, isNot(accent));
+      expect(attribute(field, '攻击').style?.color, accent);
+      expect(attribute(field, '普攻伤害加成').style?.color, statTierBFg);
+      expect(attribute(field, '共鸣技能伤害加成').style?.color, statTierBFg);
+      expect(
+        attribute(field, '共鸣技能伤害加成').style?.fontWeight,
+        field == 'label' ? FontWeight.w600 : FontWeight.w700,
+      );
+      expect(
+        attribute(field, '生命').style?.color,
+        field == 'label' ? muted : lightText,
+      );
     }
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1588,6 +1613,27 @@ void main() {
       );
     }
 
+    for (final tier in const [
+      StatWeightTier.s,
+      StatWeightTier.a,
+      StatWeightTier.b,
+    ]) {
+      final style = statTierStyle(tier)!;
+      for (final bg in [
+        style.bg,
+        fieldColor,
+        panelColor,
+        panelElevated,
+        accentSoftBg,
+      ]) {
+        expect(
+          _contrastRatio(style.fg, bg),
+          greaterThanOrEqualTo(7.0),
+          reason: '词条权重 ${style.label} 档在背景 $bg 上对比度不足',
+        );
+      }
+    }
+
     for (final source in EffectSource.values) {
       for (final bg in [panelColor, panelElevated, fieldColor]) {
         expect(
@@ -1683,6 +1729,14 @@ void main() {
       _contrastRatio(tooltipStat.style!.color!, panelElevated),
       greaterThanOrEqualTo(7.0),
     );
+    final tooltipTierA = tester.widget<Text>(
+      find.byKey(const ValueKey('echo-stat-sanhua-sample-sub-共鸣技能伤害加成')).last,
+    );
+    expect(tooltipTierA.style!.color, statTierAFg);
+    expect(
+      _contrastRatio(tooltipTierA.style!.color!, panelElevated),
+      greaterThanOrEqualTo(7.0),
+    );
 
     await mouse.moveTo(const Offset(8, 8));
     await tester.pumpAndSettle();
@@ -1765,6 +1819,92 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('loadout-slot-clear')));
     await tester.pumpAndSettle();
     expect(store.saved.loadouts, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('词条编辑区按权重档位区分主副词条边框与下拉选项高亮', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1024, 768));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const tiered = Echo(
+      id: 'tiered-echo',
+      name: '分级测试',
+      cost: 4,
+      primary: '暴击',
+      mainValue: 22,
+      secondaryValue: 150,
+      sub: [
+        StatValue('暴击', 8.1),
+        StatValue('共鸣技能伤害加成', 9.4),
+        StatValue('共鸣效率', 8.4),
+        StatValue('防御', 40),
+      ],
+    );
+    final library = Library(echoes: [tiered]);
+    await tester.pumpWidget(
+      EchoHelperApp(
+        catalog: catalog,
+        encyclopedia: encyclopedia,
+        characterStats: characterStats,
+        weapons: weapons,
+        store: _TestStore(catalog, library),
+        initialLibrary: library,
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(OutlinedButton, '编辑'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<CompactSelect<String>>(
+            find.byKey(const ValueKey('echo-main-stat')),
+          )
+          .highlightTier,
+      StatWeightTier.s,
+    );
+    final fixedBox = tester.widget<Container>(
+      find.byKey(const ValueKey('echo-fixed-main-stat')),
+    );
+    expect(
+      (fixedBox.decoration! as BoxDecoration).border,
+      Border.all(color: statTierABorder),
+    );
+    expect(
+      tester
+          .widget<CompactSelect<String>>(
+            find.byKey(const ValueKey('echo-sub-stat-0')),
+          )
+          .highlightTier,
+      StatWeightTier.s,
+    );
+    expect(
+      tester
+          .widget<CompactSelect<String>>(
+            find.byKey(const ValueKey('echo-sub-stat-1')),
+          )
+          .highlightTier,
+      StatWeightTier.a,
+    );
+    expect(
+      tester
+          .widget<CompactSelect<String>>(
+            find.byKey(const ValueKey('echo-sub-stat-2')),
+          )
+          .highlightTier,
+      StatWeightTier.b,
+    );
+    expect(
+      tester
+          .widget<CompactSelect<String>>(
+            find.byKey(const ValueKey('echo-sub-stat-3')),
+          )
+          .highlightTier,
+      StatWeightTier.none,
+    );
+    expect(find.byType(StatTierLegend), findsAtLeastNWidgets(1));
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

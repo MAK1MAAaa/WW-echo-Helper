@@ -95,9 +95,13 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
         for (final stat in preview.byStat.keys)
           if (!stat.endsWith('%')) stat,
     };
-    final highlightedStats = {
+    final statTiers = {
       for (final stat in displayStats)
-        if (_hasRatingWeight(widget.preset, stat, character.attr)) stat,
+        stat: characterStatWeightTier(
+          widget.preset,
+          stat,
+          attr: character.attr,
+        ),
     };
     final sources = {
       if (preview != null)
@@ -164,49 +168,75 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              if (stats != null) ...[
+                const SizedBox(height: 6),
+                const StatTierLegend(),
+                const SizedBox(height: 8),
+              ] else
+                const SizedBox(height: 10),
             ],
           ),
           if (stats == null)
             const Text('暂无该角色的属性数据', style: TextStyle(color: muted))
           else
             for (final (index, stat) in displayStats.indexed)
-              Container(
-                decoration: BoxDecoration(
-                  color: index.isEven ? fieldColor : null,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Row(
-                  children: [
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 136),
-                      child: Text(
-                        _statLabel(stat),
-                        key: ValueKey('character-panel-label-$stat'),
-                        style: highlightedStats.contains(stat)
-                            ? const TextStyle(
-                                color: accent,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              )
-                            : const TextStyle(color: muted, fontSize: 12),
+              () {
+                final tier = statTiers[stat] ?? StatWeightTier.none;
+                final tierStyle = statTierStyle(tier);
+                return Container(
+                  decoration: BoxDecoration(
+                    color: index.isEven ? fieldColor : null,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 146),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                _statLabel(stat),
+                                key: ValueKey('character-panel-label-$stat'),
+                                style: tierStyle != null
+                                    ? TextStyle(
+                                        color: tierStyle.fg,
+                                        fontSize: 12,
+                                        fontWeight: tier == StatWeightTier.s
+                                            ? FontWeight.w700
+                                            : FontWeight.w600,
+                                      )
+                                    : const TextStyle(
+                                        color: muted,
+                                        fontSize: 12,
+                                      ),
+                              ),
+                            ),
+                            if (tier != StatWeightTier.none) ...[
+                              const SizedBox(width: 5),
+                              StatTierBadge(tier),
+                            ],
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _StatPreview(
-                        stat: stat,
-                        original: stats.total[stat] ?? 0,
-                        preview: preview!,
-                        color: highlightedStats.contains(stat)
-                            ? accent
-                            : lightText,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _StatPreview(
+                          stat: stat,
+                          original: stats.total[stat] ?? 0,
+                          preview: preview!,
+                          color: tierStyle?.fg ?? lightText,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
+                    ],
+                  ),
+                );
+              }(),
           if (sources.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -472,22 +502,6 @@ String _statLabel(String stat) => switch (stat) {
   '属性伤害加成' => '未指定元素伤害加成',
   _ => statTitle(stat),
 };
-
-bool _hasRatingWeight(ScoringPreset preset, String stat, String attr) {
-  final relatedStats = [
-    stat,
-    if (stat == '生命' || stat == '攻击' || stat == '防御') '$stat%',
-  ];
-  return relatedStats.any(
-    (key) =>
-        subStatWeight(preset, key) > 0 ||
-        costs.any(
-          (cost) =>
-              getMainMax(cost, key) != null &&
-              mainStatWeight(preset, cost, key, attr: attr) > 0,
-        ),
-  );
-}
 
 String _valueText(String stat, double? value) {
   if (value == null) return '—';

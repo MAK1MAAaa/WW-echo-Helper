@@ -218,9 +218,17 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  '评分 · ${widget.character.name} · ${widget.preset.name}',
-                  style: const TextStyle(color: muted, fontSize: 12),
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      '评分 · ${widget.character.name} · ${widget.preset.name}',
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                    const StatTierLegend(),
+                  ],
                 ),
               ),
               if (hasFilters)

@@ -33,6 +33,48 @@ const dangerText = Color(0xFFFF8A80);
 const dangerBg = Color(0xFF2D1719);
 const dangerBorder = Color(0xFF6E2F34);
 
+// 词条权重分级配色（深色黑曜底高对比度适配，S/A/B 在各表面上对比度均 ≥ 7.4:1）
+const statTierAFg = Color(0xFFD2A8FF);
+const statTierABg = Color(0xFF241B35);
+const statTierABorder = Color(0xFF5E448C);
+
+const statTierBFg = Color(0xFF5BC4A8);
+const statTierBBg = Color(0xFF122521);
+const statTierBBorder = Color(0xFF275A4E);
+
+typedef StatTierStyle = ({
+  String label,
+  String range,
+  Color fg,
+  Color bg,
+  Color border,
+});
+
+StatTierStyle? statTierStyle(StatWeightTier tier) => switch (tier) {
+  StatWeightTier.s => (
+    label: 'S',
+    range: '≥0.5',
+    fg: accent,
+    bg: accentSoftBg,
+    border: accentBorder,
+  ),
+  StatWeightTier.a => (
+    label: 'A',
+    range: '≥0.2',
+    fg: statTierAFg,
+    bg: statTierABg,
+    border: statTierABorder,
+  ),
+  StatWeightTier.b => (
+    label: 'B',
+    range: '>0',
+    fg: statTierBFg,
+    bg: statTierBBg,
+    border: statTierBBorder,
+  ),
+  StatWeightTier.none => null,
+};
+
 const tabularFigures = [FontFeature.tabularFigures()];
 
 const _fontFallback = [
@@ -427,6 +469,8 @@ class CompactSelect<T> extends StatelessWidget {
     required this.onChanged,
     this.menuMaxHeight = 380,
     this.highlighted = false,
+    this.highlightTier,
+    this.itemTier,
   });
 
   final T value;
@@ -434,48 +478,178 @@ class CompactSelect<T> extends StatelessWidget {
   final ValueChanged<T>? onChanged;
   final double menuMaxHeight;
   final bool highlighted;
+  final StatWeightTier? highlightTier;
+  final StatWeightTier Function(T value)? itemTier;
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: 35,
-    padding: const EdgeInsets.symmetric(horizontal: 9),
-    decoration: BoxDecoration(
-      color: highlighted ? accentSoftBg.withValues(alpha: 0.6) : fieldColor,
-      border: Border.all(color: highlighted ? accentBorder : lineColor),
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: DropdownButtonHideUnderline(
-      child: DropdownButton<T>(
-        value: value,
-        isExpanded: true,
-        isDense: true,
-        dropdownColor: panelElevated,
-        iconEnabledColor: highlighted ? accent : muted,
-        iconDisabledColor: subtleText,
-        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
-        menuMaxHeight: menuMaxHeight,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: highlighted ? accent : lightText,
-          fontSize: 12,
-          fontWeight: highlighted ? FontWeight.w600 : FontWeight.w500,
-        ),
-        items: [
-          for (final item in choices.entries)
-            DropdownMenuItem(
-              value: item.key,
-              child: Text(
-                item.value,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: lightText),
-              ),
-            ),
-        ],
-        onChanged: onChanged == null
-            ? null
-            : (value) {
-                if (value != null) onChanged!(value);
-              },
+  Widget build(BuildContext context) {
+    final highlight = highlightTier != null
+        ? statTierStyle(highlightTier!)
+        : (highlighted ? statTierStyle(StatWeightTier.s) : null);
+    final entries = choices.entries.toList();
+    return Container(
+      height: 35,
+      padding: const EdgeInsets.symmetric(horizontal: 9),
+      decoration: BoxDecoration(
+        color: highlight != null
+            ? highlight.bg.withValues(alpha: 0.72)
+            : fieldColor,
+        border: Border.all(color: highlight?.border ?? lineColor),
+        borderRadius: BorderRadius.circular(8),
       ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          isExpanded: true,
+          isDense: true,
+          dropdownColor: panelElevated,
+          iconEnabledColor: highlight?.fg ?? muted,
+          iconDisabledColor: subtleText,
+          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+          menuMaxHeight: menuMaxHeight,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: highlight?.fg ?? lightText,
+            fontSize: 12,
+            fontWeight: highlight != null ? FontWeight.w600 : FontWeight.w500,
+          ),
+          selectedItemBuilder: (context) => [
+            for (final item in entries)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(item.value, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          items: [
+            for (final item in entries)
+              () {
+                final tier = itemTier?.call(item.key) ?? StatWeightTier.none;
+                final itemStyle = statTierStyle(tier);
+                return DropdownMenuItem<T>(
+                  value: item.key,
+                  child: itemStyle == null
+                      ? Text(
+                          item.value,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: lightText),
+                        )
+                      : Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.value,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: itemStyle.fg,
+                                  fontWeight: tier == StatWeightTier.s
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            StatTierBadge(tier),
+                          ],
+                        ),
+                );
+              }(),
+          ],
+          onChanged: onChanged == null
+              ? null
+              : (value) {
+                  if (value != null) onChanged!(value);
+                },
+        ),
+      ),
+    );
+  }
+}
+
+class StatTierBadge extends StatelessWidget {
+  const StatTierBadge(this.tier, {super.key});
+
+  final StatWeightTier tier;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = statTierStyle(tier);
+    if (style == null) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+      decoration: BoxDecoration(
+        color: style.bg,
+        border: Border.all(color: style.border),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        style.label,
+        style: TextStyle(
+          color: style.fg,
+          fontSize: 9.5,
+          height: 1.15,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class StatTierLegend extends StatelessWidget {
+  const StatTierLegend({super.key});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message:
+        '词条权重分级（副词条以满档暴伤 21 为 1.00，主词条以同 COST 最高主词条为 1.00）\n'
+        'S ≥0.5 核心词条 · A ≥0.2 有效词条 · B >0 低权有效',
+    child: Wrap(
+      spacing: 10,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final tier in const [
+          StatWeightTier.s,
+          StatWeightTier.a,
+          StatWeightTier.b,
+        ])
+          () {
+            final style = statTierStyle(tier)!;
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  margin: const EdgeInsets.only(right: 4),
+                  decoration: BoxDecoration(
+                    color: style.fg,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: style.label,
+                        style: TextStyle(
+                          color: style.fg,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      TextSpan(
+                        text: ' ${style.range}',
+                        style: const TextStyle(color: muted),
+                      ),
+                    ],
+                  ),
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontFeatures: tabularFigures,
+                  ),
+                ),
+              ],
+            );
+          }(),
+      ],
     ),
   );
 }

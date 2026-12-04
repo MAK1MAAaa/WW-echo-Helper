@@ -115,16 +115,22 @@ class EchoFields extends StatelessWidget {
     onChanged(draft.copyWith(sub: updated));
   }
 
-  bool _matchesMain(String stat) {
+  StatWeightTier _mainTier(String stat) {
     final rule = preset;
-    return rule != null &&
-        mainStatWeight(rule, draft.cost, stat, attr: attr) > 0;
+    return rule == null
+        ? StatWeightTier.none
+        : mainStatWeightTier(rule, draft.cost, stat, attr: attr);
+  }
+
+  StatWeightTier _subTier(String stat) {
+    final rule = preset;
+    return rule == null ? StatWeightTier.none : subStatWeightTier(rule, stat);
   }
 
   Widget _subRow(int index, StatValue value, Set<String> used) {
     final tiers = substatRolls[value.stat]!;
-    final rule = preset;
-    final matches = rule != null && subStatWeight(rule, value.stat) > 0;
+    final tier = _subTier(value.stat);
+    final tierStyle = statTierStyle(tier);
     void select(double number) =>
         _replaceSub(index, StatValue(value.stat, number));
 
@@ -156,16 +162,18 @@ class EchoFields extends StatelessWidget {
               margin: const EdgeInsets.only(right: 6),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: matches ? accentSoftBg : fieldColor,
-                border: Border.all(color: matches ? accentBorder : lineColor),
+                color: tierStyle?.bg ?? fieldColor,
+                border: Border.all(color: tierStyle?.border ?? lineColor),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
                 '+${(index + 1) * 5}',
                 style: TextStyle(
-                  color: matches ? accent : muted,
+                  color: tierStyle?.fg ?? muted,
                   fontSize: 11,
-                  fontWeight: matches ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: tierStyle != null
+                      ? FontWeight.w700
+                      : FontWeight.w500,
                   fontFeatures: tabularFigures,
                 ),
               ),
@@ -175,7 +183,8 @@ class EchoFields extends StatelessWidget {
                 key: ValueKey('echo-sub-stat-$index'),
                 value: value.stat,
                 menuMaxHeight: _statMenuHeight,
-                highlighted: matches,
+                highlightTier: tier,
+                itemTier: preset == null ? null : _subTier,
                 choices: {
                   for (final stat in substatRolls.keys)
                     if (stat == value.stat || !used.contains(stat))
@@ -194,7 +203,7 @@ class EchoFields extends StatelessWidget {
                 key: ValueKey('echo-sub-value-$index'),
                 value: value.value,
                 menuMaxHeight: _statMenuHeight,
-                highlighted: matches,
+                highlightTier: tier,
                 choices: {
                   for (final tier in tiers)
                     tier.value: statText(StatValue(value.stat, tier.value)),
@@ -224,7 +233,9 @@ class EchoFields extends StatelessWidget {
     final main = draft.enteredMain;
     final secondary = main[1];
     final used = draft.sub.map((value) => value.stat).toSet();
-    final secondaryMatches = _matchesMain(secondary.stat);
+    final primaryTier = _mainTier(draft.primary);
+    final secondaryTier = _mainTier(secondary.stat);
+    final secondaryStyle = statTierStyle(secondaryTier);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -262,7 +273,8 @@ class EchoFields extends StatelessWidget {
               key: const ValueKey('echo-main-stat'),
               value: draft.primary,
               menuMaxHeight: _statMenuHeight,
-              highlighted: _matchesMain(draft.primary),
+              highlightTier: primaryTier,
+              itemTier: preset == null ? null : _mainTier,
               choices: _primaryChoices,
               onChanged: (stat) => onChanged(draft.copyWith(primary: stat)),
             ),
@@ -270,26 +282,38 @@ class EchoFields extends StatelessWidget {
           FieldLabel(
             '固定主词条',
             Container(
+              key: const ValueKey('echo-fixed-main-stat'),
               height: 35,
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
-                color: secondaryMatches
-                    ? accentSoftBg.withValues(alpha: 0.6)
+                color: secondaryStyle != null
+                    ? secondaryStyle.bg.withValues(alpha: 0.72)
                     : fieldColor,
-                border: Border.all(
-                  color: secondaryMatches ? accentBorder : lineColor,
-                ),
+                border: Border.all(color: secondaryStyle?.border ?? lineColor),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Text(
-                '${statTitle(secondary.stat)} ${statText(secondary)}',
-                style: TextStyle(
-                  color: secondaryMatches ? accent : lightText,
-                  fontSize: 12,
-                  fontWeight: secondaryMatches ? FontWeight.w600 : null,
-                  fontFeatures: tabularFigures,
-                ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${statTitle(secondary.stat)} ${statText(secondary)}',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: secondaryStyle?.fg ?? lightText,
+                        fontSize: 12,
+                        fontWeight: secondaryStyle != null
+                            ? FontWeight.w600
+                            : null,
+                        fontFeatures: tabularFigures,
+                      ),
+                    ),
+                  ),
+                  if (secondaryTier != StatWeightTier.none) ...[
+                    const SizedBox(width: 6),
+                    StatTierBadge(secondaryTier),
+                  ],
+                ],
               ),
             ),
           ),
@@ -306,6 +330,11 @@ class EchoFields extends StatelessWidget {
             ),
           ),
         ),
+        if (preset != null)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 7),
+            child: StatTierLegend(),
+          ),
         for (final (index, value) in draft.sub.indexed)
           _subRow(index, value, used),
         if (draft.sub.length < 5)

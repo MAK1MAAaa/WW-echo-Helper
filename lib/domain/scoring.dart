@@ -1,5 +1,9 @@
 import 'dart:math' as math;
 
+import 'echo_rolls.dart';
+
+enum StatWeightTier { none, b, a, s }
+
 class StatValue {
   const StatValue(this.stat, this.value);
 
@@ -308,6 +312,97 @@ double mainStatWeight(
 
 double subStatWeight(ScoringPreset preset, String stat) =>
     preset.effectiveSubProps[stat] ?? 0.0;
+
+StatWeightTier statWeightTierForRatio(double ratio) {
+  if (ratio >= 0.5) return StatWeightTier.s;
+  if (ratio >= 0.2) return StatWeightTier.a;
+  if (ratio > 0) return StatWeightTier.b;
+  return StatWeightTier.none;
+}
+
+double subStatWeightRatio(ScoringPreset preset, String stat) {
+  final weight = subStatWeight(preset, stat);
+  if (!(weight > 0)) return 0.0;
+  final rolls = substatRolls[stat];
+  if (rolls == null || rolls.isEmpty) return 0.0;
+  final critDamageMax = substatRolls['暴击伤害']!.last.value;
+  return (weight * rolls.last.value) / critDamageMax;
+}
+
+StatWeightTier subStatWeightTier(ScoringPreset preset, String stat) =>
+    statWeightTierForRatio(subStatWeightRatio(preset, stat));
+
+double? _mainStatMaxValue(int cost, String stat) {
+  final primaryMax = getMainMax(cost, stat);
+  if (primaryMax != null) return primaryMax;
+  final fixed = _fixedMain[cost];
+  return fixed != null && fixed.stat == stat ? fixed.value : null;
+}
+
+double mainStatWeightRatio(
+  ScoringPreset preset,
+  int cost,
+  String stat, {
+  String attr = '',
+}) {
+  final weight = mainStatWeight(preset, cost, stat, attr: attr);
+  if (!(weight > 0)) return 0.0;
+  final maxValue = _mainStatMaxValue(cost, stat);
+  if (maxValue == null || !(maxValue > 0)) return 0.0;
+  final raw = weight * maxValue;
+  var baseline = 0.0;
+  for (final entry in (_mainMax[cost] ?? const <String, double>{}).entries) {
+    final candidateWeight = mainStatWeight(preset, cost, entry.key, attr: attr);
+    baseline = math.max(baseline, candidateWeight * entry.value);
+  }
+  if (!(baseline > 0)) {
+    final fixed = _fixedMain[cost];
+    if (fixed != null) {
+      baseline =
+          mainStatWeight(preset, cost, fixed.stat, attr: attr) * fixed.value;
+    }
+  }
+  return baseline > 0 ? raw / baseline : 0.0;
+}
+
+StatWeightTier mainStatWeightTier(
+  ScoringPreset preset,
+  int cost,
+  String stat, {
+  String attr = '',
+}) =>
+    statWeightTierForRatio(mainStatWeightRatio(preset, cost, stat, attr: attr));
+
+double characterStatWeightRatio(
+  ScoringPreset preset,
+  String stat, {
+  String attr = '',
+}) {
+  final related = [
+    stat,
+    if (stat == '生命' || stat == '攻击' || stat == '防御') '$stat%',
+  ];
+  var best = 0.0;
+  for (final key in related) {
+    best = math.max(best, subStatWeightRatio(preset, key));
+    for (final cost in costs) {
+      if (getMainMax(cost, key) != null) {
+        best = math.max(
+          best,
+          mainStatWeightRatio(preset, cost, key, attr: attr),
+        );
+      }
+    }
+  }
+  return best;
+}
+
+StatWeightTier characterStatWeightTier(
+  ScoringPreset preset,
+  String stat, {
+  String attr = '',
+}) =>
+    statWeightTierForRatio(characterStatWeightRatio(preset, stat, attr: attr));
 
 String _rate(ScoringPreset preset, double ratio) {
   for (final threshold in preset.gradeThresholds) {
