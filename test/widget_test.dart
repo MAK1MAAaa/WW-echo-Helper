@@ -235,7 +235,15 @@ void main() {
     expect(find.text('角色配装'), findsOneWidget);
     expect(find.text('角色面板'), findsNothing);
     expect(find.text('已装备声骸'), findsNothing);
-    expect(find.widgetWithText(OutlinedButton, '技能与套装'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('character-panel')),
+        matching: find.text('散华 · 冷凝'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('满技能'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, '技能、套装、共鸣链'), findsOneWidget);
     final characterColumn = find.byKey(
       const ValueKey('loadout-character-column'),
     );
@@ -357,7 +365,10 @@ void main() {
     await tester.pump();
     await tester.tap(find.widgetWithText(ListTile, '吟霖'));
     await tester.pumpAndSettle();
-    expect(find.text('吟霖 · 导电'), findsOneWidget);
+    expect(
+      find.descendant(of: picker, matching: find.text('吟霖 · 导电')),
+      findsOneWidget,
+    );
     expect(find.text('0 / 12'), findsOneWidget);
     expect(tester.widget<Text>(crit).data, '13%');
 
@@ -722,7 +733,13 @@ void main() {
 
     await tester.tap(find.widgetWithText(TextButton, '角色配装'));
     await tester.pump();
-    expect(find.text('洛瑟菈 · 冷凝'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('select-loadout-character')),
+        matching: find.text('洛瑟菈 · 冷凝'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('洛瑟菈-声骸'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1264,7 +1281,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('配装查看四类技能说明并按颜色显示已应用的条件加成', (tester) async {
+  testWidgets('配装查看技能与共鸣链，并在面板和明细中显示加成', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1024, 768));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final effects = LoadoutEffectsCatalog.fromJson(
@@ -1290,6 +1307,32 @@ void main() {
                 },
               ],
             },
+          ],
+        },
+        'resonanceChains': {
+          '1102': [
+            {
+              'id': 'chain-1',
+              'name': '首链',
+              'description': '常驻加成。',
+              'bonuses': [
+                {'stat': '暴击', 'value': 7},
+              ],
+            },
+            {
+              'id': 'chain-2',
+              'name': '次链',
+              'description': '条件加成。',
+              'bonuses': [
+                {'stat': '暴击', 'value': 10, 'condition': '第二链触发条件'},
+              ],
+            },
+            for (var level = 3; level <= 6; level++)
+              {
+                'id': 'chain-$level',
+                'name': '链节点 $level',
+                'description': '节点说明。',
+              },
           ],
         },
       },
@@ -1375,7 +1418,9 @@ void main() {
         tester.widget<Text>(boosted).textSpan! as TextSpan;
     String paintedText(TextSpan span) =>
         span.toPlainText(includeSemanticsLabels: false);
-    expect(paintedText(boostedText()), '(37% · +3% +4% +5%)');
+    final total = find.byKey(const ValueKey('character-panel-total-暴击'));
+    expect(tester.widget<Text>(total).data, '37%');
+    expect(paintedText(boostedText()), '(25% · +3% +4% +5%)');
     final button = find.byKey(const ValueKey('loadout-effects'));
     await tester.tap(button);
     await tester.pumpAndSettle();
@@ -1399,20 +1444,77 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(description), findsOneWidget);
     }
-    await tester.tap(find.widgetWithText(FilledButton, '应用条件加成'));
+    final chainTab = find.byKey(
+      const ValueKey('loadout-effects-tab-resonanceChain'),
+    );
+    await tester.ensureVisible(chainTab);
+    await tester.tap(chainTab);
+    await tester.pumpAndSettle();
+    final zero = find.byKey(const ValueKey('resonance-level-0'));
+    final second = find.byKey(const ValueKey('resonance-level-2'));
+    final chainTrigger = find.widgetWithText(CheckboxListTile, '第二链触发条件');
+    expect(tester.widget<ChoiceChip>(zero).selected, isTrue);
+    expect(chainTrigger, findsNothing);
+    await tester.tap(second);
+    await tester.pumpAndSettle();
+    expect(find.text('暴击率 +7%'), findsOneWidget);
+    expect(tester.widget<CheckboxListTile>(chainTrigger).value, isFalse);
+    await tester.tap(chainTrigger);
+    await tester.pumpAndSettle();
+
+    final apply = find.widgetWithText(FilledButton, '应用加成');
+    await tester.tap(apply);
     await tester.pumpAndSettle();
     final span = boostedText();
-    expect(paintedText(span), '(43% · +6% +3% +4% +5%)');
+    expect(tester.widget<Text>(total).data, '60%');
+    expect(paintedText(span), '(25% · +6% +3% +4% +5% +17%)');
     final colored = span.children!.whereType<TextSpan>().where(
       (child) => child.style?.color != null,
     );
-    expect(colored.map((child) => child.style!.color).toSet(), hasLength(4));
+    expect(colored.map((child) => child.style!.color).toSet(), hasLength(5));
     expect(colored.map((child) => child.semanticsLabel?.trim()), [
       '固有技能 +6%',
       '武器技能 +3%',
       '合鸣套装 +4%',
       '声骸技能 +5%',
+      '共鸣链 +17%',
     ]);
+
+    final close = find.widgetWithText(TextButton, '关闭');
+    await tester.tap(find.byKey(const ValueKey('character-panel-details')));
+    await tester.pumpAndSettle();
+    final detail = find.widgetWithText(AlertDialog, '散华 · 属性明细');
+    final detailTotal = find.descendant(of: detail, matching: find.text('60%'));
+    final detailBreakdown = find.descendant(
+      of: detail,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            widget.textSpan?.toPlainText(includeSemanticsLabels: false) ==
+                '(25% · +6% +3% +4% +5% +17%)',
+      ),
+    );
+    expect(
+      tester.getCenter(detailTotal).dy,
+      closeTo(tester.getCenter(detailBreakdown).dy, .5),
+    );
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(chainTab);
+    await tester.tap(chainTab);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(second).selected, isTrue);
+    expect(tester.widget<CheckboxListTile>(chainTrigger).value, isTrue);
+    await tester.tap(zero);
+    await tester.pumpAndSettle();
+    expect(chainTrigger, findsNothing);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(total).data, '43%');
+    expect(paintedText(boostedText()), '(25% · +6% +3% +4% +5%)');
 
     await tester.tap(find.byKey(const ValueKey('preview-echo-slot-0')));
     await tester.pumpAndSettle();

@@ -2,7 +2,7 @@ import '../data/echo_encyclopedia.dart';
 import 'scoring.dart';
 import 'weapon_catalog.dart';
 
-enum EffectSource { inherent, weapon, sonata, echo }
+enum EffectSource { inherent, weapon, sonata, echo, resonanceChain }
 
 typedef EffectTrigger = ({
   EffectSource source,
@@ -48,6 +48,8 @@ class LoadoutEffect {
     required this.description,
     this.pieces,
     this.baseEchoId,
+    this.resonanceLevel,
+    this.replacesInherentEffectIds = const [],
     this.bonuses = const [],
   });
 
@@ -56,6 +58,8 @@ class LoadoutEffect {
   final String description;
   final int? pieces;
   final String? baseEchoId;
+  final int? resonanceLevel;
+  final List<String> replacesInherentEffectIds;
   final List<EffectBonus> bonuses;
 }
 
@@ -80,11 +84,15 @@ class LoadoutEffectOwner {
   final int setCount;
   final int? slot;
 
-  bool applies(LoadoutEffect effect) => switch (source) {
-    EffectSource.sonata => setCount >= effect.pieces!,
-    EffectSource.echo => slot == 0,
-    _ => true,
-  };
+  bool applies(LoadoutEffect effect, {int resonanceLevel = 0}) =>
+      switch (source) {
+        EffectSource.sonata => setCount >= effect.pieces!,
+        EffectSource.echo => slot == 0,
+        EffectSource.resonanceChain =>
+          effect.resonanceLevel != null &&
+              resonanceLevel >= effect.resonanceLevel!,
+        _ => true,
+      };
 
   Iterable<EffectBonus> bonuses(LoadoutEffect effect) => effect.bonuses.where(
     (bonus) => bonus.appliesTo(characterId, equippedEchoIds),
@@ -98,23 +106,63 @@ class LoadoutEffectOwner {
     exclusiveGroup: bonus.exclusiveGroup,
   );
 
-  Set<EffectTrigger> get triggers => {
+  Set<EffectTrigger> get triggers => triggersAtResonanceLevel(0);
+
+  Set<EffectTrigger> triggersAtResonanceLevel(int resonanceLevel) => {
     for (final effect in effects)
-      if (applies(effect))
+      if (applies(effect, resonanceLevel: resonanceLevel))
         for (final bonus in bonuses(effect))
           if (bonus.condition != null) trigger(effect, bonus),
   };
 }
 
+Iterable<LoadoutEffectOwner> loadoutEffectsAtResonanceLevel(
+  Iterable<LoadoutEffectOwner> owners,
+  int resonanceLevel,
+) sync* {
+  final replaced = <int, Set<String>>{};
+  for (final owner in owners) {
+    if (owner.source != EffectSource.resonanceChain) continue;
+    for (final effect in owner.effects) {
+      if (owner.applies(effect, resonanceLevel: resonanceLevel) &&
+          effect.replacesInherentEffectIds.isNotEmpty) {
+        (replaced[owner.characterId] ??= {}).addAll(
+          effect.replacesInherentEffectIds,
+        );
+      }
+    }
+  }
+  for (final owner in owners) {
+    final ids = replaced[owner.characterId];
+    if (owner.source == EffectSource.inherent && ids != null) {
+      yield LoadoutEffectOwner(
+        source: owner.source,
+        id: owner.id,
+        name: owner.name,
+        effects: [
+          for (final effect in owner.effects)
+            if (!ids.contains(effect.id)) effect,
+        ],
+        characterId: owner.characterId,
+        equippedEchoIds: owner.equippedEchoIds,
+      );
+    } else {
+      yield owner;
+    }
+  }
+}
+
 class LoadoutEffectsCatalog {
   const LoadoutEffectsCatalog.empty()
     : characters = const {},
+      resonanceChains = const {},
       weapons = const {},
       sets = const {},
       echoes = const {};
 
   const LoadoutEffectsCatalog._(
     this.characters,
+    this.resonanceChains,
     this.weapons,
     this.sets,
     this.echoes,
@@ -126,12 +174,14 @@ class LoadoutEffectsCatalog {
     required Object? echoData,
   }) => LoadoutEffectsCatalog._(
     _readEffects(characterData, 'characters'),
+    _readResonanceChains(characterData),
     _readEffects(weaponData, 'weapons'),
     _readEffects(echoData, 'sets'),
     _readEffects(echoData, 'echoes'),
   );
 
   final Map<String, List<LoadoutEffect>> characters;
+  final Map<String, List<LoadoutEffect>> resonanceChains;
   final Map<String, List<LoadoutEffect>> weapons;
   final Map<String, List<LoadoutEffect>> sets;
   final Map<String, List<LoadoutEffect>> echoes;
@@ -208,25 +258,49 @@ class LoadoutEffectsCatalog {
           equippedEchoIds: equippedEchoIds,
         ),
       ...skills,
+      if (resonanceChains['${character.id}'] case final effects?)
+        LoadoutEffectOwner(
+          source: EffectSource.resonanceChain,
+          id: '${character.id}',
+          name: character.name,
+          effects: effects,
+          characterId: character.id,
+          equippedEchoIds: equippedEchoIds,
+        ),
     ];
   }
 }
 
 final _phantomPrefix = RegExp(r'^异相\s*[·・：:]\s*');
 
+Map<String, List<LoadoutEffect>> _readResonanceChains(Object? raw) =>
+    raw is Map<String, Object?> && !raw.containsKey('resonanceChains')
+    ? const {}
+    : _readEffects(raw, 'resonanceChains');
+
 Map<String, List<LoadoutEffect>> _readEffects(Object? raw, String group) {
   if (raw is! Map<String, Object?> || raw[group] is! Map<String, Object?>) {
     throw FormatException('$group 技能资料格式无效');
   }
   final output = <String, List<LoadoutEffect>>{};
+  final resonance = group == 'resonanceChains';
   for (final entry in (raw[group] as Map<String, Object?>).entries) {
     final context = '$group/${entry.key}';
     final items = entry.value;
     if (items is! List<Object?>) throw FormatException('$context 技能列表无效');
+    if (resonance && items.length != 6) {
+      throw FormatException('$context 应包含 6 个共鸣链节点');
+    }
     final ids = <String>{};
     output[entry.key] = List.unmodifiable([
-      for (final item in items)
-        _readEffect(item, context, group == 'sets', ids),
+      for (final (index, item) in items.indexed)
+        _readEffect(
+          item,
+          context,
+          group == 'sets',
+          ids,
+          resonanceLevel: resonance ? index + 1 : null,
+        ),
     ]);
   }
   return Map.unmodifiable(output);
@@ -236,8 +310,9 @@ LoadoutEffect _readEffect(
   Object? raw,
   String context,
   bool sonata,
-  Set<String> ids,
-) {
+  Set<String> ids, {
+  int? resonanceLevel,
+}) {
   if (raw is! Map<String, Object?> ||
       raw['id'] is! String ||
       raw['name'] is! String ||
@@ -249,6 +324,7 @@ LoadoutEffect _readEffect(
   final description = raw['description'] as String;
   final pieces = raw['pieces'];
   final baseId = raw['baseEchoId'];
+  final replaced = raw['replacesInherentEffectIds'];
   final bonuses = raw['bonuses'] ?? const <Object?>[];
   if (!ids.add(id) ||
       id.isEmpty ||
@@ -257,6 +333,7 @@ LoadoutEffect _readEffect(
       (sonata && (pieces is! int || pieces < 1 || pieces > 5)) ||
       (!sonata && pieces != null) ||
       (baseId != null && baseId is! String) ||
+      (resonanceLevel == null && replaced != null) ||
       bonuses is! List<Object?>) {
     throw FormatException('$context/$id 技能资料无效');
   }
@@ -266,6 +343,8 @@ LoadoutEffect _readEffect(
     description: description,
     pieces: pieces as int?,
     baseEchoId: baseId as String?,
+    resonanceLevel: resonanceLevel,
+    replacesInherentEffectIds: _stringIds(replaced, '$context/$id', '替换固有技能'),
     bonuses: List.unmodifiable([
       for (final bonus in bonuses) _readBonus(bonus, '$context/$id'),
     ]),
@@ -294,21 +373,29 @@ EffectBonus _readBonus(Object? raw, String context) {
           attributes['excludedCharacterIds'],
           context,
         ),
-        requiresEchoIds: _echoIds(attributes['requiresEchoIds'], context),
-        excludedEchoIds: _echoIds(attributes['excludedEchoIds'], context),
+        requiresEchoIds: _stringIds(
+          attributes['requiresEchoIds'],
+          context,
+          '适用声骸',
+        ),
+        excludedEchoIds: _stringIds(
+          attributes['excludedEchoIds'],
+          context,
+          '适用声骸',
+        ),
       );
     }
   }
   throw FormatException('$context 属性加成无效');
 }
 
-List<String> _echoIds(Object? raw, String context) {
+List<String> _stringIds(Object? raw, String context, String label) {
   if (raw == null) return const [];
   if (raw is List<Object?> &&
       raw.every((id) => id is String && id.isNotEmpty)) {
     return List.unmodifiable(raw.cast<String>());
   }
-  throw FormatException('$context 适用声骸无效');
+  throw FormatException('$context $label无效');
 }
 
 List<int> _roleIds(Object? raw, String context) {

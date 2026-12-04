@@ -120,6 +120,82 @@ void main() {
     );
   });
 
+  test('共鸣链依序解锁，锁定节点的加成不生效，已替换的固有技能不叠加', () {
+    final effects = LoadoutEffectsCatalog.fromJson(
+      characterData: {
+        'characters': {
+          '1102': [
+            _effect('固有技能', [
+              {'stat': '暴击', 'value': 8, 'condition': '变奏后'},
+            ]),
+          ],
+        },
+        'resonanceChains': {
+          '1102': [
+            _effect('一链', [
+              {'stat': '攻击%', 'value': 10},
+            ]),
+            {
+              ..._effect('二链', [
+                {'stat': '暴击', 'value': 8, 'condition': '入场后'},
+              ]),
+              'replacesInherentEffectIds': ['固有技能'],
+            },
+            _effect('三链', []),
+            _effect('四链', []),
+            _effect('五链', []),
+            _effect('六链', [
+              {'stat': '攻击%', 'value': 20},
+            ]),
+          ],
+        },
+      },
+      weaponData: {'weapons': <String, Object?>{}},
+      echoData: {'sets': <String, Object?>{}, 'echoes': <String, Object?>{}},
+    );
+    final owners = effects.forLoadout(_role, _weapon, [], _encyclopedia);
+    final owner = owners.singleWhere(
+      (owner) => owner.source == EffectSource.resonanceChain,
+    );
+    expect(owner.effects.map((effect) => effect.resonanceLevel), [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+    ]);
+    expect(owner.triggers, isEmpty);
+    expect(owner.triggersAtResonanceLevel(1), isEmpty);
+    final trigger = owner.triggersAtResonanceLevel(2).single;
+    final inherentTrigger = owners.first.triggers.single;
+    expect(loadoutEffectsAtResonanceLevel(owners, 2).first.triggers, isEmpty);
+
+    final panel = calculateCharacterPanel(_stats, [], weapon: _weapon);
+    CharacterBonusPreview preview(int level, Set<EffectTrigger> selected) =>
+        calculateCharacterBonuses(
+          panel,
+          _role.attr,
+          owners,
+          selected,
+          resonanceLevel: level,
+        );
+
+    expect(preview(0, {trigger}).byStat, isEmpty);
+    expect(preview(1, {inherentTrigger}).byStat['暴击'], {
+      EffectSource.inherent: 8,
+    });
+    expect(preview(1, {trigger}).byStat['暴击'], isNull);
+    expect(preview(2, {}).byStat['暴击'], isNull);
+    expect(preview(2, {trigger}).byStat['攻击'], {
+      EffectSource.resonanceChain: 90,
+    });
+    expect(preview(2, {trigger, inherentTrigger}).total['暴击'], 13);
+    expect(preview(6, {trigger}).byStat['攻击'], {
+      EffectSource.resonanceChain: 270,
+    });
+  });
+
   test('内置技能说明和套装效果覆盖角色及武器、声骸图鉴', () async {
     final [
       characterData,
@@ -148,6 +224,18 @@ void main() {
         (scoring as EchoCatalog).characters.map((role) => '${role.id}'),
       ),
     );
+    expect(
+      effects.resonanceChains.keys,
+      unorderedEquals(effects.characters.keys),
+    );
+    for (final entry in effects.resonanceChains.entries) {
+      final inherentIds = effects.characters[entry.key]!.map(
+        (effect) => effect.id,
+      );
+      for (final node in entry.value) {
+        expect(inherentIds, containsAll(node.replacesInherentEffectIds));
+      }
+    }
     expect(
       effects.weapons.keys,
       unorderedEquals((weapons as WeaponCatalog).byId.keys),

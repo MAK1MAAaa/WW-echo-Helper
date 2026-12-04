@@ -168,12 +168,14 @@ CharacterBonusPreview calculateCharacterBonuses(
   CharacterPanel panel,
   String element,
   Iterable<LoadoutEffectOwner> owners,
-  Set<EffectTrigger> selected,
-) {
+  Set<EffectTrigger> selected, {
+  int resonanceLevel = 0,
+}) {
   final bySource = <EffectSource, Map<String, double>>{};
   final conditionalInherent = <String, double>{};
-  for (final owner in owners) {
-    for (final effect in owner.effects.where(owner.applies)) {
+  for (final owner in loadoutEffectsAtResonanceLevel(owners, resonanceLevel)) {
+    for (final effect in owner.effects) {
+      if (!owner.applies(effect, resonanceLevel: resonanceLevel)) continue;
       for (final bonus in owner.bonuses(effect)) {
         final conditional = bonus.condition != null;
         if (conditional && !selected.contains(owner.trigger(effect, bonus)))
