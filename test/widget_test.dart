@@ -307,8 +307,11 @@ void main() {
     final barGrade = find.descendant(of: firstBar, matching: find.text('SS'));
     expect(tester.getCenter(barScore).dx, closeTo(firstBarRect.center.dx, 0.5));
     expect(tester.getCenter(barGrade).dx, closeTo(firstBarRect.center.dx, 0.5));
-    expect(tester.getCenter(barScore).dy, lessThan(firstBarRect.center.dy));
-    expect(tester.getCenter(barGrade).dy, greaterThan(firstBarRect.center.dy));
+    final scoreRect = tester.getRect(barScore);
+    final gradeRect = tester.getRect(barGrade);
+    expect(scoreRect.top, greaterThan(firstBarRect.center.dy));
+    expect(scoreRect.bottom, lessThanOrEqualTo(gradeRect.top));
+    expect(firstBarRect.bottom - gradeRect.bottom, inInclusiveRange(3, 5));
     final fill = tester.widget<FractionallySizedBox>(
       find.descendant(
         of: firstBar,
@@ -493,7 +496,7 @@ void main() {
     expect(fittedRect.left, greaterThanOrEqualTo(barRect.left));
     expect(fittedRect.right, lessThanOrEqualTo(barRect.right));
     expect(fittedRect.top, greaterThan(barRect.top));
-    expect(fittedRect.bottom, lessThan(barRect.bottom));
+    expect(barRect.bottom - fittedRect.bottom, inInclusiveRange(3, 5));
     expect(tester.getRect(setLabel).height, greaterThan(22));
     expect(
       tester.getRect(setLabel).bottom,

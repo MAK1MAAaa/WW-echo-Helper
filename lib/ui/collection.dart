@@ -995,9 +995,17 @@ class _SlotBar extends StatelessWidget {
                           ),
                         ),
                       ),
-                    Center(
+                    Align(
+                      alignment: entry == null
+                          ? Alignment.center
+                          : Alignment.bottomCenter,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 1),
+                        padding: EdgeInsets.fromLTRB(
+                          1,
+                          0,
+                          1,
+                          entry == null ? 0 : 3,
+                        ),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: entry == null
