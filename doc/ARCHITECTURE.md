@@ -43,7 +43,7 @@ flowchart LR
 | 资源 | 关键关联 |
 | --- | --- |
 | 角色与评分预设 | `characterId` 和 `presetFile` 共同定位配装。`presetFile` 取权重快照中预设的 `file` 字段，名称用于显示。[角色权重](../data/loping151_builtin_weights.json) · [规则说明](../data/loping151_echo_scoring_rules.md) |
-| 声骸及合鸣 | 图鉴物种 ID 与用户声骸 ID 分开。`catalogId` 定位物种，`setId` 定位套装。旧档缺物种 ID 时用名称和 COST 唯一匹配。图鉴只有一种套装时可回退显示该套装。[图鉴资产](../data/echo_catalog.json) · [图鉴解析](../lib/data/echo_encyclopedia.dart) |
+| 声骸及合鸣 | 图鉴物种 ID 与用户声骸 ID 分开。`catalogId` 定位物种，`setId` 定位套装。异相图鉴按 `baseEchoId` 沿用本体的完整套装列表。旧档缺物种 ID 时用名称和 COST 唯一匹配。图鉴只有一种套装时可回退显示该套装。[图鉴资产](../data/echo_catalog.json) · [图鉴解析](../lib/data/echo_encyclopedia.dart) |
 | 角色属性、武器与专武 | 属性按角色 ID 索引。武器使用自己的 `id`，根据角色武器类型决定可装备性。可选的 `signatureCharacterId` 用于标注与搜索专武，解析时校验角色武器类型匹配。[角色属性](../data/character_stats.json) · [共鸣效率基值核对](https://mc.appfeng.com/avatar/1302) · [武器图鉴](../data/weapon_catalog.json) · [武器解析](../lib/domain/weapon_catalog.dart) |
 | 配装效果 | 固有技能与共鸣链关联角色 ID，武器技能、声骸技能与合鸣效果分别关联武器、声骸物种与套装 ID。描述文本和结构化加成分别维护。涉及数值的更新应核对适用角色、配装要求和战斗触发条件。[角色技能与共鸣链](../data/loadout_character_effects.json) · [武器技能](../data/loadout_weapon_effects.json) · [声骸和套装技能](../data/loadout_echo_effects.json) |
 

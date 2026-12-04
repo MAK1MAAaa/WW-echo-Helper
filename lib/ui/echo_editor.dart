@@ -1,14 +1,27 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/echo_encyclopedia.dart';
+import '../data/echo_screenshot_ocr.dart';
+import '../data/screenshot_clipboard.dart';
 import '../domain/echo_rolls.dart';
+import '../domain/echo_screenshot.dart';
 import '../domain/scoring.dart';
 import 'components.dart';
 import 'echo_catalog_picker.dart';
 
 const _elements = ['冷凝', '热熔', '导电', '气动', '衍射', '湮灭'];
 const _statMenuHeight = 648.0;
+const _screenshotTypes = XTypeGroup(
+  label: 'PNG / JPEG',
+  extensions: ['png', 'jpg', 'jpeg'],
+  mimeTypes: ['image/png', 'image/jpeg'],
+  uniformTypeIdentifiers: ['public.png', 'public.jpeg'],
+);
 
 class EchoDraft {
   const EchoDraft._({
@@ -100,26 +113,95 @@ class EchoFields extends StatelessWidget {
   final bool lockedCost;
   final ScoringPreset? preset;
 
+  @override
+  Widget build(BuildContext context) {
+    final main = draft.enteredMain;
+    return _EchoAttributeFields(
+      cost: draft.cost,
+      primary: draft.primary,
+      firstMain: main.first,
+      fixedMain: main[1],
+      attr: attr,
+      sub: [
+        for (final value in draft.sub) (stat: value.stat, value: value.value),
+      ],
+      maxCost: maxCost,
+      lockedCost: lockedCost,
+      preset: preset,
+      onCost: (cost) =>
+          onChanged(EchoDraft.forCost(cost, attr).copyWith(sub: draft.sub)),
+      onPrimary: (stat) => onChanged(draft.copyWith(primary: stat)),
+      onSub: (rows) => onChanged(
+        draft.copyWith(
+          sub: [for (final row in rows) StatValue(row.stat!, row.value!)],
+        ),
+      ),
+    );
+  }
+}
+
+typedef _SubFieldValue = ({String? stat, double? value});
+
+class _EchoAttributeFields extends StatelessWidget {
+  const _EchoAttributeFields({
+    required this.cost,
+    required this.primary,
+    required this.firstMain,
+    required this.fixedMain,
+    required this.attr,
+    required this.sub,
+    required this.maxCost,
+    required this.lockedCost,
+    required this.preset,
+    required this.onCost,
+    required this.onPrimary,
+    required this.onSub,
+    this.allowIncomplete = false,
+  });
+
+  final int? cost;
+  final String? primary;
+  final StatValue? firstMain;
+  final StatValue? fixedMain;
+  final String attr;
+  final List<_SubFieldValue> sub;
+  final int maxCost;
+  final bool lockedCost;
+  final ScoringPreset? preset;
+  final bool allowIncomplete;
+  final ValueChanged<int> onCost;
+  final ValueChanged<String?> onPrimary;
+  final ValueChanged<List<_SubFieldValue>> onSub;
+
+  Iterable<String> get _allowedPrimary =>
+      mainStats[cost] ??
+      {
+        for (final allowed in costs.where((value) => value <= maxCost))
+          ...mainStats[allowed]!,
+      };
+
   Map<String, String> get _primaryChoices => {
-    for (final stat in mainStats[draft.cost]!)
+    if (allowIncomplete) '': '待选择',
+    for (final stat in _allowedPrimary)
       if (stat == '属性伤害加成')
         for (final element in _elements) '${element}伤害加成': '${element}伤害加成'
       else
         stat: statTitle(stat),
-    if (draft.primary == '属性伤害加成') draft.primary: draft.primary,
+    if (primary == '属性伤害加成') '属性伤害加成': '属性伤害加成',
   };
 
-  void _replaceSub(int index, StatValue value) {
-    final updated = [...draft.sub];
+  void _replaceSub(int index, _SubFieldValue value) {
+    final updated = [...sub];
     updated[index] = value;
-    onChanged(draft.copyWith(sub: updated));
+    onSub(updated);
   }
 
   StatWeightTier _mainTier(String stat) {
     final rule = preset;
-    return rule == null
+    final selectedCost = cost;
+    return rule == null || selectedCost == null || stat.isEmpty
         ? StatWeightTier.none
-        : mainStatWeightTier(rule, draft.cost, stat, attr: attr);
+        : mainStatWeightTier(rule, selectedCost, stat, attr: attr);
   }
 
   StatWeightTier _subTier(String stat) {
@@ -127,12 +209,18 @@ class EchoFields extends StatelessWidget {
     return rule == null ? StatWeightTier.none : subStatWeightTier(rule, stat);
   }
 
-  Widget _subRow(int index, StatValue value, Set<String> used) {
-    final tiers = substatRolls[value.stat]!;
-    final tier = _subTier(value.stat);
+  Widget _subRow(int index, _SubFieldValue value, Set<String> used) {
+    const emptyValue = -1.0;
+    final currentStat = value.stat;
+    final tiers = substatRolls[currentStat] ?? const <RollTier>[];
+    final tier = currentStat == null
+        ? StatWeightTier.none
+        : _subTier(currentStat);
     final tierStyle = statTierStyle(tier);
-    void select(double number) =>
-        _replaceSub(index, StatValue(value.stat, number));
+    void select(double number) => _replaceSub(index, (
+      stat: currentStat,
+      value: number == emptyValue ? null : number,
+    ));
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
@@ -140,7 +228,11 @@ class EchoFields extends StatelessWidget {
         key: ValueKey('echo-sub-row-$index'),
         behavior: HitTestBehavior.opaque,
         onPointerSignal: (event) {
-          if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
+          if (tiers.isEmpty ||
+              event is! PointerScrollEvent ||
+              event.scrollDelta.dy == 0) {
+            return;
+          }
           GestureBinding.instance.pointerSignalResolver.register(event, (
             signal,
           ) {
@@ -181,19 +273,22 @@ class EchoFields extends StatelessWidget {
             Expanded(
               child: CompactSelect(
                 key: ValueKey('echo-sub-stat-$index'),
-                value: value.stat,
+                value: currentStat ?? '',
                 menuMaxHeight: _statMenuHeight,
                 highlightTier: tier,
                 itemTier: preset == null ? null : _subTier,
                 choices: {
+                  if (allowIncomplete) '': '待选择',
                   for (final stat in substatRolls.keys)
-                    if (stat == value.stat || !used.contains(stat))
+                    if (stat == currentStat || !used.contains(stat))
                       stat: statTitle(stat),
                 },
-                onChanged: (stat) => _replaceSub(
-                  index,
-                  StatValue(stat, substatRolls[stat]!.first.value),
-                ),
+                onChanged: (stat) => _replaceSub(index, (
+                  stat: stat.isEmpty ? null : stat,
+                  value: allowIncomplete
+                      ? (stat == currentStat ? value.value : null)
+                      : substatRolls[stat]!.first.value,
+                )),
               ),
             ),
             const SizedBox(width: 6),
@@ -201,14 +296,15 @@ class EchoFields extends StatelessWidget {
               width: 84,
               child: CompactSelect(
                 key: ValueKey('echo-sub-value-$index'),
-                value: value.value,
+                value: value.value ?? emptyValue,
                 menuMaxHeight: _statMenuHeight,
                 highlightTier: tier,
                 choices: {
+                  if (allowIncomplete) emptyValue: '待选择',
                   for (final tier in tiers)
-                    tier.value: statText(StatValue(value.stat, tier.value)),
+                    tier.value: statText(StatValue(currentStat!, tier.value)),
                 },
-                onChanged: select,
+                onChanged: currentStat == null ? null : select,
               ),
             ),
             const SizedBox(width: 4),
@@ -218,9 +314,7 @@ class EchoFields extends StatelessWidget {
               constraints: const BoxConstraints.tightFor(width: 30, height: 32),
               padding: EdgeInsets.zero,
               visualDensity: VisualDensity.compact,
-              onPressed: () => onChanged(
-                draft.copyWith(sub: [...draft.sub]..removeAt(index)),
-              ),
+              onPressed: () => onSub([...sub]..removeAt(index)),
             ),
           ],
         ),
@@ -230,11 +324,11 @@ class EchoFields extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final main = draft.enteredMain;
-    final secondary = main[1];
-    final used = draft.sub.map((value) => value.stat).toSet();
-    final primaryTier = _mainTier(draft.primary);
-    final secondaryTier = _mainTier(secondary.stat);
+    final first = firstMain;
+    final secondary = fixedMain;
+    final used = {for (final row in sub) ?row.stat};
+    final primaryTier = _mainTier(primary ?? '');
+    final secondaryTier = _mainTier(secondary?.stat ?? '');
     final secondaryStyle = statTierStyle(secondaryTier);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -244,23 +338,16 @@ class EchoFields extends StatelessWidget {
           trailing: Wrap(
             spacing: 5,
             children: [
-              for (final cost in costs)
+              for (final available in costs)
                 ChoiceChip(
-                  label: Text('${cost}C'),
-                  selected: cost == draft.cost,
+                  label: Text('${available}C'),
+                  selected: available == cost,
                   showCheckmark: false,
                   onSelected:
-                      cost > maxCost || (lockedCost && cost != draft.cost)
+                      available > maxCost || (lockedCost && available != cost)
                       ? null
                       : (_) {
-                          if (cost != draft.cost) {
-                            onChanged(
-                              EchoDraft.forCost(
-                                cost,
-                                attr,
-                              ).copyWith(sub: draft.sub),
-                            );
-                          }
+                          if (available != cost) onCost(available);
                         },
                 ),
             ],
@@ -268,15 +355,15 @@ class EchoFields extends StatelessWidget {
         ),
         GridFields([
           FieldLabel(
-            '第一主词条 · ${statText(main.first)}',
+            first == null ? '第一主词条' : '第一主词条 · ${statText(first)}',
             CompactSelect(
               key: const ValueKey('echo-main-stat'),
-              value: draft.primary,
+              value: primary ?? '',
               menuMaxHeight: _statMenuHeight,
               highlightTier: primaryTier,
               itemTier: preset == null ? null : _mainTier,
               choices: _primaryChoices,
-              onChanged: (stat) => onChanged(draft.copyWith(primary: stat)),
+              onChanged: (stat) => onPrimary(stat.isEmpty ? null : stat),
             ),
           ),
           FieldLabel(
@@ -297,7 +384,9 @@ class EchoFields extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${statTitle(secondary.stat)} ${statText(secondary)}',
+                      secondary == null
+                          ? '—'
+                          : '${statTitle(secondary.stat)} ${statText(secondary)}',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: secondaryStyle?.fg ?? lightText,
@@ -322,7 +411,7 @@ class EchoFields extends StatelessWidget {
         SectionHeading(
           '已开副词条',
           trailing: Text(
-            '${draft.sub.length} / 5',
+            '${sub.where((row) => row.value != null).length} / 5',
             style: const TextStyle(
               color: muted,
               fontSize: 12,
@@ -335,22 +424,21 @@ class EchoFields extends StatelessWidget {
             padding: EdgeInsets.only(bottom: 7),
             child: StatTierLegend(),
           ),
-        for (final (index, value) in draft.sub.indexed)
-          _subRow(index, value, used),
-        if (draft.sub.length < 5)
+        for (final (index, value) in sub.indexed) _subRow(index, value, used),
+        if (sub.length < 5)
           OutlinedButton.icon(
             onPressed: () {
+              if (allowIncomplete) {
+                onSub([...sub, (stat: null, value: null)]);
+                return;
+              }
               final stat = substatRolls.keys.firstWhere(
                 (stat) => !used.contains(stat),
               );
-              onChanged(
-                draft.copyWith(
-                  sub: [
-                    ...draft.sub,
-                    StatValue(stat, substatRolls[stat]!.first.value),
-                  ],
-                ),
-              );
+              onSub([
+                ...sub,
+                (stat: stat, value: substatRolls[stat]!.first.value),
+              ]);
             },
             icon: const Icon(Icons.add, size: 15),
             label: const Text('添加副词条'),
@@ -377,6 +465,7 @@ Future<EchoEditResult?> showEchoEditor(
   EchoDraft? initial,
   Echo? existing,
   int maxCost = 4,
+  Future<EchoScreenshotDraft?> Function()? screenshotReader,
 }) => showDialog<EchoEditResult>(
   context: context,
   builder: (_) => _EchoEditor(
@@ -387,6 +476,7 @@ Future<EchoEditResult?> showEchoEditor(
     initial: initial,
     existing: existing,
     maxCost: maxCost,
+    screenshotReader: screenshotReader,
   ),
 );
 
@@ -399,6 +489,7 @@ class _EchoEditor extends StatefulWidget {
     required this.initial,
     required this.existing,
     required this.maxCost,
+    required this.screenshotReader,
   });
 
   final String id;
@@ -408,6 +499,7 @@ class _EchoEditor extends StatefulWidget {
   final EchoDraft? initial;
   final Echo? existing;
   final int maxCost;
+  final Future<EchoScreenshotDraft?> Function()? screenshotReader;
 
   @override
   State<_EchoEditor> createState() => _EchoEditorState();
@@ -419,8 +511,26 @@ class _EchoEditorState extends State<_EchoEditor> {
   String? _catalogId;
   String? _setId;
   String? _setName;
+  int? _screenshotCost;
+  int? _screenshotLevel;
+  String? _screenshotPrimary;
+  List<_SubFieldValue>? _screenshotSub;
+  bool _screenshotBusy = false;
+  String? _screenshotError;
+  VoidCallback? _stopScreenshotPaste;
 
   EchoSpecies? get _species => widget.encyclopedia.echoesById[_catalogId];
+  bool get _allowScreenshot =>
+      widget.existing == null && widget.initial == null;
+  bool get _canSave =>
+      !_screenshotBusy &&
+      (_screenshotSub == null ||
+          (_screenshotCost != null &&
+              _screenshotPrimary != null &&
+              _screenshotLevel == 25 &&
+              _screenshotSub!.every(
+                (row) => row.stat != null && row.value != null,
+              )));
 
   Map<String, String> get _setChoices {
     final sets = widget.encyclopedia.sets;
@@ -448,11 +558,139 @@ class _EchoEditorState extends State<_EchoEditor> {
     _catalogId = existing?.catalogId;
     _setId = existing?.setId;
     _setName = widget.encyclopedia.sets[_setId]?.name ?? existing?.setName;
+    if (_allowScreenshot) {
+      _stopScreenshotPaste = listenForScreenshotPaste(
+        isActive: () =>
+            mounted &&
+            !_screenshotBusy &&
+            ModalRoute.isCurrentOf(context) == true,
+        onImage: (image) => unawaited(
+          _importScreenshot(() async => _recognizeScreenshot(await image)),
+        ),
+      );
+    }
   }
 
   void _setSonata(String? id) {
     _setId = id;
     _setName = widget.encyclopedia.sets[id]?.name;
+  }
+
+  Future<EchoScreenshotDraft?> _readScreenshot() async {
+    final image = await openFile(acceptedTypeGroups: [_screenshotTypes]);
+    if (image == null || !mounted) return null;
+    return _recognizeScreenshot(await image.readAsBytes());
+  }
+
+  Future<EchoScreenshotDraft?> _readClipboardScreenshot() async {
+    final Uint8List? bytes;
+    try {
+      bytes = await readScreenshotClipboard();
+    } catch (_) {
+      throw const FormatException('无法访问剪贴板，可按 Ctrl+V / ⌘V 重试。');
+    }
+    if (bytes == null || bytes.isEmpty) {
+      throw const FormatException('未能读取剪贴板图片，请先复制截图或按 Ctrl+V / ⌘V 粘贴。');
+    }
+    return _recognizeScreenshot(bytes);
+  }
+
+  Future<EchoScreenshotDraft?> _recognizeScreenshot(Uint8List bytes) async {
+    if (!mounted) return null;
+    return recognizeEchoScreenshot(bytes, widget.encyclopedia);
+  }
+
+  Future<void> _importScreenshot(
+    Future<EchoScreenshotDraft?> Function() read,
+  ) async {
+    if (_screenshotBusy) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _screenshotBusy = true;
+      _screenshotError = null;
+    });
+    try {
+      final result = await read();
+      if (!mounted || result == null) return;
+      if (result.name == null &&
+          result.catalogId == null &&
+          result.cost == null &&
+          result.level == null &&
+          result.primary == null &&
+          result.setId == null &&
+          result.subs.every((row) => row.stat == null)) {
+        throw const FormatException('未识别到声骸详情，请选择详情页截图。');
+      }
+      setState(() => _applyScreenshot(result));
+    } on FormatException catch (error) {
+      if (mounted) {
+        setState(() => _screenshotError = error.message.toString());
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _screenshotError = '截图识别失败，请重试。');
+      }
+    } finally {
+      if (mounted) setState(() => _screenshotBusy = false);
+    }
+  }
+
+  void _applyScreenshot(EchoScreenshotDraft result) {
+    final encyclopedia = widget.encyclopedia;
+    final match = encyclopedia.echoesById[result.catalogId];
+    final recognizedCost = result.cost ?? match?.cost;
+    final cost =
+        recognizedCost != null &&
+            costs.contains(recognizedCost) &&
+            recognizedCost <= widget.maxCost
+        ? recognizedCost
+        : null;
+    final species = match?.cost == cost ? match : null;
+    _catalogId = species?.id;
+    syncController(_name, species?.name ?? result.name ?? '');
+    final setId = result.setId;
+    _setSonata(
+      encyclopedia.sets.containsKey(setId) &&
+              (species == null || species.setIds.contains(setId))
+          ? setId
+          : null,
+    );
+    _screenshotCost = cost;
+    _screenshotLevel = result.level;
+    final primary = result.primary;
+    _screenshotPrimary =
+        primary != null &&
+            (cost == null
+                ? costs.any(
+                    (value) =>
+                        value <= widget.maxCost &&
+                        getMainMax(value, primary) != null,
+                  )
+                : getMainMax(cost, primary) != null)
+        ? primary
+        : null;
+    final used = <String>{};
+    _screenshotSub = [
+      for (final row in result.subs.take(5))
+        if (row.stat case final stat?
+            when substatRolls.containsKey(stat) && used.add(stat))
+          (
+            stat: stat,
+            value: substatRolls[stat]!.any((tier) => tier.value == row.value)
+                ? row.value
+                : null,
+          )
+        else
+          (stat: null, value: null),
+    ];
+  }
+
+  void _selectScreenshotCost(int cost) {
+    _screenshotCost = cost;
+    final primary = _screenshotPrimary;
+    if (primary != null && getMainMax(cost, primary) == null) {
+      _screenshotPrimary = null;
+    }
   }
 
   Future<void> _chooseSpecies() async {
@@ -470,7 +708,9 @@ class _EchoEditorState extends State<_EchoEditor> {
         syncController(_name, species.name);
       }
       _catalogId = species.id;
-      if (_draft.cost != species.cost) {
+      if (_screenshotSub != null) {
+        _selectScreenshotCost(species.cost);
+      } else if (_draft.cost != species.cost) {
         _draft = EchoDraft.forCost(
           species.cost,
           widget.attr,
@@ -484,8 +724,66 @@ class _EchoEditorState extends State<_EchoEditor> {
     });
   }
 
+  Widget _attributeFields() {
+    final sub = _screenshotSub;
+    if (sub == null) {
+      return EchoFields(
+        draft: _draft,
+        attr: widget.attr,
+        preset: widget.preset,
+        maxCost: widget.maxCost,
+        lockedCost: _catalogId != null,
+        onChanged: (draft) => setState(() => _draft = draft),
+      );
+    }
+
+    final cost = _screenshotCost;
+    final primary = _screenshotPrimary;
+    final main = cost == null || _screenshotLevel != 25
+        ? null
+        : getMainStats(cost, primary ?? '攻击%');
+    return _EchoAttributeFields(
+      cost: cost,
+      primary: primary,
+      firstMain: primary == null ? null : main?.first,
+      fixedMain: main?[1],
+      attr: widget.attr,
+      sub: sub,
+      maxCost: widget.maxCost,
+      lockedCost: _catalogId != null,
+      preset: widget.preset,
+      allowIncomplete: true,
+      onCost: (cost) => setState(() => _selectScreenshotCost(cost)),
+      onPrimary: (stat) => setState(() => _screenshotPrimary = stat),
+      onSub: (value) => setState(() => _screenshotSub = value),
+    );
+  }
+
+  void _save() {
+    final sub = _screenshotSub;
+    final draft = sub == null
+        ? _draft
+        : EchoDraft.forCost(_screenshotCost!, widget.attr).copyWith(
+            primary: _screenshotPrimary!,
+            sub: [for (final row in sub) StatValue(row.stat!, row.value!)],
+          );
+    Navigator.pop(
+      context,
+      EchoEditResult.save(
+        draft.toEcho(
+          widget.id,
+          _name.text,
+          catalogId: _catalogId,
+          setId: _setId,
+          setName: _setName,
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    _stopScreenshotPaste?.call();
     _name.dispose();
     super.dispose();
   }
@@ -529,6 +827,65 @@ class _EchoEditorState extends State<_EchoEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (_allowScreenshot) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('echo-editor-screenshot'),
+                    onPressed: _screenshotBusy
+                        ? null
+                        : () => _importScreenshot(
+                            widget.screenshotReader ?? _readScreenshot,
+                          ),
+                    icon: _screenshotBusy
+                        ? const SizedBox.square(
+                            dimension: 15,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.image_search_outlined, size: 16),
+                    label: Text(_screenshotBusy ? '正在识别…' : '截图识别'),
+                  ),
+                  Tooltip(
+                    message: 'Ctrl+V / ⌘V',
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('echo-editor-paste-screenshot'),
+                      onPressed: _screenshotBusy
+                          ? null
+                          : () => _importScreenshot(_readClipboardScreenshot),
+                      icon: const Icon(Icons.content_paste, size: 16),
+                      label: const Text('粘贴截图'),
+                    ),
+                  ),
+                  if (_screenshotSub != null) ...[
+                    Text(
+                      _screenshotLevel == null
+                          ? '强化等级待确认'
+                          : '强化等级 +$_screenshotLevel',
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                    if (_screenshotLevel != 25)
+                      TextButton(
+                        onPressed: _screenshotBusy
+                            ? null
+                            : () => setState(() => _screenshotLevel = 25),
+                        child: const Text('按 +25 录入'),
+                      ),
+                  ],
+                ],
+              ),
+              if (_screenshotError case final error?)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error,
+                    style: const TextStyle(color: dangerText, fontSize: 12),
+                  ),
+                ),
+              const SizedBox(height: 8),
+            ],
             GridFields([
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -539,6 +896,7 @@ class _EchoEditorState extends State<_EchoEditor> {
                       TextField(
                         controller: _name,
                         autofocus: true,
+                        readOnly: _screenshotBusy,
                         maxLength: 80,
                         decoration: const InputDecoration(
                           hintText: '选填',
@@ -549,14 +907,16 @@ class _EchoEditorState extends State<_EchoEditor> {
                   ),
                   const SizedBox(width: 8),
                   OutlinedButton.icon(
-                    onPressed: _chooseSpecies,
+                    onPressed: _screenshotBusy ? null : _chooseSpecies,
                     icon: const Icon(Icons.menu_book_outlined, size: 15),
                     label: const Text('从图鉴选择'),
                   ),
                   if (_catalogId != null)
                     IconButton(
                       tooltip: '取消关联图鉴条目',
-                      onPressed: () => setState(() => _catalogId = null),
+                      onPressed: _screenshotBusy
+                          ? null
+                          : () => setState(() => _catalogId = null),
                       icon: const Icon(Icons.link_off, size: 17),
                     ),
                 ],
@@ -567,19 +927,20 @@ class _EchoEditorState extends State<_EchoEditor> {
                   key: const ValueKey('echo-editor-set'),
                   value: _setId ?? '',
                   choices: _setChoices,
-                  onChanged: (id) =>
-                      setState(() => _setSonata(id.isEmpty ? null : id)),
+                  onChanged: _screenshotBusy
+                      ? null
+                      : (id) =>
+                            setState(() => _setSonata(id.isEmpty ? null : id)),
                 ),
               ),
             ], minimumWidth: 256),
             const Divider(),
-            EchoFields(
-              draft: _draft,
-              attr: widget.attr,
-              preset: widget.preset,
-              maxCost: widget.maxCost,
-              lockedCost: _catalogId != null,
-              onChanged: (draft) => setState(() => _draft = draft),
+            IgnorePointer(
+              ignoring: _screenshotBusy,
+              child: ExcludeFocus(
+                excluding: _screenshotBusy,
+                child: _attributeFields(),
+              ),
             ),
           ],
         ),
@@ -597,18 +958,7 @@ class _EchoEditorState extends State<_EchoEditor> {
         child: const Text('取消'),
       ),
       FilledButton(
-        onPressed: () => Navigator.pop(
-          context,
-          EchoEditResult.save(
-            _draft.toEcho(
-              widget.id,
-              _name.text,
-              catalogId: _catalogId,
-              setId: _setId,
-              setName: _setName,
-            ),
-          ),
-        ),
+        onPressed: _canSave ? _save : null,
         child: const Text('保存声骸'),
       ),
     ],

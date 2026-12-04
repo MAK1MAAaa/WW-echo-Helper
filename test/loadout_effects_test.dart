@@ -237,18 +237,30 @@ void main() {
       }
     });
 
-    test('每个图鉴异相均引用已有原型并使用相同的物种键', () {
+    test('异相·双极·渊陨重锋在长路启航之星中与本体只计一件', () {
+      final original = catalogEcho('6000180', setId: '27');
+      final phantom = catalogEcho('6010180', setId: '27');
+      final sonata = sonatas([original, phantom]).single;
+
+      expect(encyclopedia.setOf(phantom)?.name, '长路启航之星');
+      expect(sonata.setCount, 1);
+      expect(sonata.equippedSetCount, 2);
+      expect(sonata.duplicateSpecies, ['双极·渊陨重锋']);
+    });
+
+    test('全部 42 个图鉴异相均与已有原型使用相同的套装和物种键', () {
       final phantoms = encyclopedia.echoes.where(
         (species) => species.name.startsWith('异相'),
       );
-      expect(phantoms, isNotEmpty);
+      expect(phantoms, hasLength(42));
       for (final phantom in phantoms) {
         final baseId = effects.echoes[phantom.id]!.first.baseEchoId;
         final original = encyclopedia.echoesById[baseId];
         expect(original, isNotNull, reason: phantom.name);
+        expect(phantom.setIds, original!.setIds, reason: phantom.name);
         expect(
           effects.echoSpeciesKey(catalogEcho(phantom.id), encyclopedia),
-          original!.name,
+          original.name,
           reason: phantom.name,
         );
       }
