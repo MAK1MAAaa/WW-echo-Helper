@@ -16,7 +16,7 @@
 
 - **止损目标与对比**　支持手动目标分（`>=`）或仓库一至两件已有声骸（严格 `>`）；选两件时可切换「超过任意一件」或「同时超过两件」，改动计算条件后需重新应用。
 - **背包资源自适应**　「自动」模式按 `1 调谐器 ≈ 1,200 经验` 评估余量，材料不足以开下一条时给出缺口提示；也可手动选择偏缺经验、均衡或偏缺调谐器，余量与倾向自动持久保存。
-- **角色属性与技能预览**　面板原值与加成预览右对齐展示，高亮适配当前预设的属性；通过「技能与套装」可查阅固有技能、武器技能、合鸣套装与首位声骸说明，并按条件勾选战斗触发加成。
+- **角色属性与技能预览**　面板显示加成后的属性，括号内列出原值和各来源加成。通过「技能、套装、共鸣链」可查阅效果说明、选择共鸣链数，并勾选战斗触发加成。
 - **武器与声骸选择**　武器按角色适用类型过滤并支持专武归属搜索，悬停预览 90 级属性及一阶谐振技能；配装槽位弹窗实时按剩余可用 COST 过滤候选声骸。
 
 ## 本地档案与跨端备份
@@ -63,4 +63,4 @@ flutter test --no-pub
 - 角色评分采用 Loping151 权重快照。达标概率和止损建议使用官方公开的调谐类型和档位概率。[Loping151 权重站](https://www.loping151.site/builtin) · [内置权重](data/loping151_builtin_weights.json) · [评分规则](data/loping151_echo_scoring_rules.md) · [库洛韩服公告及概率表](https://wutheringwaves.kurogames.com/p/language_ko/product_info.html)
 - 2026-12-03 简中快照覆盖 61 个配装角色的 90 级属性及技能节点，并收录 187 种声骸、42 个异相变体和 37 套合鸣效果。[Encore.moe 角色](https://api.encore.moe/zh-Hans/character) · [Encore.moe 声骸](https://api.encore.moe/zh-Hans/echo) · [角色属性快照](data/character_stats.json) · [声骸图鉴快照](data/echo_catalog.json)
 - 3.8 武器图鉴收录 43 件四星和 51 件五星武器，标注 41 件已核对的专武归属。[Encore.moe 武器](https://api-v2.encore.moe/api/zh-Hans/weapon) · [库洛官方攻略站](https://mcguide.kurogames.com/) · [武器图鉴快照](data/weapon_catalog.json)
-- 固有技能、武器技能、合鸣套装和声骸说明随应用提供。面板预览使用能直接换算到角色自身属性的效果，其余效果可在说明中查阅。[角色固有技能](data/loadout_character_effects.json) · [武器技能](data/loadout_weapon_effects.json) · [声骸技能与合鸣](data/loadout_echo_effects.json)
+- 固有技能、共鸣链、武器技能、合鸣套装和声骸说明随应用提供。面板预览使用能直接换算到角色自身属性的效果，其余效果可在说明中查阅。[角色固有技能与共鸣链](data/loadout_character_effects.json) · [武器技能](data/loadout_weapon_effects.json) · [声骸技能与合鸣](data/loadout_echo_effects.json)

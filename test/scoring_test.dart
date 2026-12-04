@@ -96,4 +96,86 @@ void main() {
     expect(displayScore(49.96, 50), 50);
     expect(displayScore(83, 50), 50);
   });
+
+  test('词条权重分级按满档暴伤与同 COST 最高主词条划分 S/A/B 档', () {
+    final jiyan = catalog.characters.firstWhere(
+      (character) => character.name == '忌炎',
+    );
+    final jiyanPreset = jiyan.presets.first;
+    expect(subStatWeightRatio(jiyanPreset, '暴击'), closeTo(1.0, 1e-6));
+    expect(subStatWeightRatio(jiyanPreset, '暴击伤害'), closeTo(1.0, 1e-6));
+    expect(subStatWeightRatio(jiyanPreset, '攻击%'), closeTo(0.6076, 1e-3));
+    expect(subStatWeightRatio(jiyanPreset, '重击伤害加成'), closeTo(0.3949, 1e-3));
+    expect(subStatWeightRatio(jiyanPreset, '攻击'), closeTo(0.2857, 1e-3));
+    expect(subStatWeightRatio(jiyanPreset, '共鸣技能伤害加成'), closeTo(0.1823, 1e-3));
+    expect(subStatWeightRatio(jiyanPreset, '共鸣效率'), closeTo(0.1771, 1e-3));
+    expect(subStatWeightRatio(jiyanPreset, '普攻伤害加成'), closeTo(0.0911, 1e-3));
+
+    expect(subStatWeightTier(jiyanPreset, '暴击'), StatWeightTier.s);
+    expect(subStatWeightTier(jiyanPreset, '攻击%'), StatWeightTier.s);
+    expect(subStatWeightTier(jiyanPreset, '重击伤害加成'), StatWeightTier.a);
+    expect(subStatWeightTier(jiyanPreset, '攻击'), StatWeightTier.a);
+    expect(subStatWeightTier(jiyanPreset, '共鸣技能伤害加成'), StatWeightTier.b);
+    expect(subStatWeightTier(jiyanPreset, '共鸣效率'), StatWeightTier.b);
+    expect(subStatWeightTier(jiyanPreset, '普攻伤害加成'), StatWeightTier.b);
+    expect(subStatWeightTier(jiyanPreset, '共鸣解放伤害加成'), StatWeightTier.none);
+    expect(subStatWeightTier(jiyanPreset, '生命%'), StatWeightTier.none);
+
+    final baizhi = catalog.characters.firstWhere(
+      (character) => character.name == '白芷',
+    );
+    expect(subStatWeightTier(baizhi.presets.first, '生命%'), StatWeightTier.s);
+    expect(subStatWeightTier(baizhi.presets.first, '共鸣效率'), StatWeightTier.s);
+    expect(subStatWeightTier(baizhi.presets.first, '生命'), StatWeightTier.a);
+    expect(subStatWeightTier(baizhi.presets.first, '暴击'), StatWeightTier.none);
+    expect(
+      mainStatWeightTier(baizhi.presets.first, 1, '生命', attr: baizhi.attr),
+      StatWeightTier.s,
+    );
+
+    expect(
+      mainStatWeightTier(preset, 4, '暴击', attr: sanhua.attr),
+      StatWeightTier.s,
+    );
+    expect(
+      mainStatWeightTier(preset, 4, '攻击', attr: sanhua.attr),
+      StatWeightTier.a,
+    );
+    expect(
+      mainStatWeightTier(preset, 3, '冷凝伤害加成', attr: sanhua.attr),
+      StatWeightTier.s,
+    );
+    expect(
+      mainStatWeightTier(preset, 3, '热熔伤害加成', attr: sanhua.attr),
+      StatWeightTier.none,
+    );
+    expect(
+      mainStatWeightTier(preset, 1, '生命', attr: sanhua.attr),
+      StatWeightTier.none,
+    );
+
+    final brant = catalog.characters.firstWhere(
+      (character) => character.name == '布兰特',
+    );
+    expect(
+      mainStatWeightTier(brant.presets.first, 4, '攻击%', attr: brant.attr),
+      StatWeightTier.a,
+    );
+    expect(
+      mainStatWeightTier(brant.presets.first, 4, '攻击', attr: brant.attr),
+      StatWeightTier.b,
+    );
+    expect(
+      characterStatWeightTier(brant.presets.first, '共鸣效率', attr: brant.attr),
+      StatWeightTier.s,
+    );
+    expect(
+      characterStatWeightTier(jiyanPreset, '重击伤害加成', attr: jiyan.attr),
+      StatWeightTier.a,
+    );
+    expect(
+      characterStatWeightTier(jiyanPreset, '普攻伤害加成', attr: jiyan.attr),
+      StatWeightTier.b,
+    );
+  });
 }

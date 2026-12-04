@@ -235,7 +235,15 @@ void main() {
     expect(find.text('角色配装'), findsOneWidget);
     expect(find.text('角色面板'), findsNothing);
     expect(find.text('已装备声骸'), findsNothing);
-    expect(find.widgetWithText(OutlinedButton, '技能与套装'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('character-panel')),
+        matching: find.text('散华 · 冷凝'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('满技能'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, '技能、套装、共鸣链'), findsOneWidget);
     final characterColumn = find.byKey(
       const ValueKey('loadout-character-column'),
     );
@@ -279,8 +287,57 @@ void main() {
     );
     expect(
       find.descendant(of: summary, matching: find.text('40.67')),
-      findsOneWidget,
+      findsNWidgets(2),
     );
+    final bars = [
+      for (var index = 0; index < 5; index++)
+        find.byKey(ValueKey('loadout-slot-bar-$index')),
+    ];
+    final firstBar = bars.first;
+    final firstBarRect = tester.getRect(firstBar);
+    for (final bar in bars) {
+      expect(tester.getSize(bar).height, greaterThanOrEqualTo(72));
+      expect(tester.getRect(bar).top, firstBarRect.top);
+      expect(tester.getRect(bar).bottom, firstBarRect.bottom);
+    }
+    final barScore = find.descendant(
+      of: firstBar,
+      matching: find.text('40.67'),
+    );
+    final barGrade = find.descendant(of: firstBar, matching: find.text('SS'));
+    expect(tester.getCenter(barScore).dx, closeTo(firstBarRect.center.dx, 0.5));
+    expect(tester.getCenter(barGrade).dx, closeTo(firstBarRect.center.dx, 0.5));
+    final scoreRect = tester.getRect(barScore);
+    final gradeRect = tester.getRect(barGrade);
+    expect(scoreRect.top, greaterThan(firstBarRect.center.dy));
+    expect(scoreRect.bottom, lessThanOrEqualTo(gradeRect.top));
+    expect(firstBarRect.bottom - gradeRect.bottom, inInclusiveRange(3, 5));
+    final fill = tester.widget<FractionallySizedBox>(
+      find.descendant(
+        of: firstBar,
+        matching: find.byType(FractionallySizedBox),
+      ),
+    );
+    expect(fill.heightFactor, closeTo(40.67 / 50, 0.0001));
+    final fillDecoration =
+        (fill.child! as DecoratedBox).decoration as BoxDecoration;
+    final fillColor = GradeChip.paletteFor('SS').fg;
+    expect((fillDecoration.gradient! as LinearGradient).colors, [
+      fillColor.withValues(alpha: 0.26),
+      fillColor.withValues(alpha: 0.14),
+    ]);
+    expect(
+      fillDecoration.border,
+      Border(top: BorderSide(color: fillColor, width: 2)),
+    );
+    for (final (index, bar) in bars.indexed.skip(1)) {
+      final emptyLabel = find.descendant(of: bar, matching: find.text('—'));
+      final centerOffset =
+          tester.getCenter(emptyLabel) - tester.getRect(bar).center;
+      expect(centerOffset.distance, lessThan(0.5));
+      expect(find.byTooltip('槽位 ${index + 1} · 未装备'), findsOneWidget);
+    }
+    expect(find.byTooltip('槽位 1 · 40.67 分 (SS)'), findsOneWidget);
     expect(
       find.descendant(of: slots.first, matching: find.text('40.67')),
       findsOneWidget,
@@ -349,7 +406,7 @@ void main() {
     expect(find.text('未找到匹配的角色'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, '取消'));
     await tester.pumpAndSettle();
-    expect(find.text('40.67'), findsNWidgets(2));
+    expect(find.text('40.67'), findsNWidgets(3));
 
     await tester.tap(picker);
     await tester.pumpAndSettle();
@@ -357,7 +414,10 @@ void main() {
     await tester.pump();
     await tester.tap(find.widgetWithText(ListTile, '吟霖'));
     await tester.pumpAndSettle();
-    expect(find.text('吟霖 · 导电'), findsOneWidget);
+    expect(
+      find.descendant(of: picker, matching: find.text('吟霖 · 导电')),
+      findsOneWidget,
+    );
     expect(find.text('0 / 12'), findsOneWidget);
     expect(tester.widget<Text>(crit).data, '13%');
 
@@ -424,6 +484,19 @@ void main() {
     expect(equippedRect.height, greaterThan(304));
     expect(tester.getSize(summary), equippedRect.size);
     expect(tester.getSize(lastCard), equippedRect.size);
+    final bar = find.byKey(const ValueKey('loadout-slot-bar-0'));
+    final barRect = tester.getRect(bar);
+    expect(barRect.height, greaterThan(72));
+    expect(tester.getRect(summary).contains(barRect.center), isTrue);
+    final fittedLabels = find.descendant(
+      of: bar,
+      matching: find.byType(FittedBox),
+    );
+    final fittedRect = tester.getRect(fittedLabels);
+    expect(fittedRect.left, greaterThanOrEqualTo(barRect.left));
+    expect(fittedRect.right, lessThanOrEqualTo(barRect.right));
+    expect(fittedRect.top, greaterThan(barRect.top));
+    expect(barRect.bottom - fittedRect.bottom, inInclusiveRange(3, 5));
     expect(tester.getRect(setLabel).height, greaterThan(22));
     expect(
       tester.getRect(setLabel).bottom,
@@ -722,7 +795,13 @@ void main() {
 
     await tester.tap(find.widgetWithText(TextButton, '角色配装'));
     await tester.pump();
-    expect(find.text('洛瑟菈 · 冷凝'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('select-loadout-character')),
+        matching: find.text('洛瑟菈 · 冷凝'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('洛瑟菈-声骸'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -936,7 +1015,12 @@ void main() {
       primary: '暴击',
       mainValue: 22,
       secondaryValue: 150,
-      sub: [StatValue('暴击', 8.1), StatValue('防御', 40)],
+      sub: [
+        StatValue('暴击', 8.1),
+        StatValue('共鸣技能伤害加成', 9.4),
+        StatValue('共鸣效率', 8.4),
+        StatValue('防御', 40),
+      ],
     );
     final library = Library(echoes: [reference, echo]);
     await tester.pumpWidget(
@@ -986,9 +1070,17 @@ void main() {
     await tester.pumpAndSettle();
 
     final crit = find.byKey(const ValueKey('echo-stat-comparison-sub-暴击'));
+    final skill = find.byKey(
+      const ValueKey('echo-stat-comparison-sub-共鸣技能伤害加成'),
+    );
+    final energy = find.byKey(const ValueKey('echo-stat-comparison-sub-共鸣效率'));
     final defense = find.byKey(const ValueKey('echo-stat-comparison-sub-防御'));
+    final fixedAtk = find.byKey(const ValueKey('echo-stat-comparison-main-攻击'));
     expect(tester.widget<Text>(crit).style?.color, accent);
+    expect(tester.widget<Text>(skill).style?.color, statTierAFg);
+    expect(tester.widget<Text>(energy).style?.color, statTierBFg);
     expect(tester.widget<Text>(defense).style?.color, lightText);
+    expect(tester.widget<Text>(fixedAtk).style?.color, statTierAFg);
     expect(find.text('8.1%'), findsOneWidget);
     await mouse.removePointer();
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1168,7 +1260,11 @@ void main() {
     for (final field in ['label', 'total']) {
       expect(attribute(field, '攻击').style?.color, accent);
       expect(attribute(field, '冷凝伤害加成').style?.color, accent);
-      expect(attribute(field, '共鸣技能伤害加成').style?.color, isNot(accent));
+      expect(attribute(field, '普攻伤害加成').style?.color, statTierAFg);
+      expect(
+        attribute(field, '共鸣技能伤害加成').style?.color,
+        field == 'label' ? muted : lightText,
+      );
     }
     await tester.tap(find.widgetWithText(DropdownButton<String>, '洛瑟菈-霜渐'));
     await tester.pumpAndSettle();
@@ -1176,9 +1272,17 @@ void main() {
     await tester.pumpAndSettle();
 
     for (final field in ['label', 'total']) {
-      expect(attribute(field, '共鸣技能伤害加成').style?.color, accent);
-      expect(attribute(field, '共鸣技能伤害加成').style?.fontWeight, FontWeight.w700);
-      expect(attribute(field, '生命').style?.color, isNot(accent));
+      expect(attribute(field, '攻击').style?.color, accent);
+      expect(attribute(field, '普攻伤害加成').style?.color, statTierBFg);
+      expect(attribute(field, '共鸣技能伤害加成').style?.color, statTierBFg);
+      expect(
+        attribute(field, '共鸣技能伤害加成').style?.fontWeight,
+        field == 'label' ? FontWeight.w600 : FontWeight.w700,
+      );
+      expect(
+        attribute(field, '生命').style?.color,
+        field == 'label' ? muted : lightText,
+      );
     }
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1264,7 +1368,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('配装查看四类技能说明并按颜色显示已应用的条件加成', (tester) async {
+  testWidgets('配装查看技能与共鸣链，并在面板和明细中显示加成', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1024, 768));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final effects = LoadoutEffectsCatalog.fromJson(
@@ -1290,6 +1394,32 @@ void main() {
                 },
               ],
             },
+          ],
+        },
+        'resonanceChains': {
+          '1102': [
+            {
+              'id': 'chain-1',
+              'name': '首链',
+              'description': '常驻加成。',
+              'bonuses': [
+                {'stat': '暴击', 'value': 7},
+              ],
+            },
+            {
+              'id': 'chain-2',
+              'name': '次链',
+              'description': '条件加成。',
+              'bonuses': [
+                {'stat': '暴击', 'value': 10, 'condition': '第二链触发条件'},
+              ],
+            },
+            for (var level = 3; level <= 6; level++)
+              {
+                'id': 'chain-$level',
+                'name': '链节点 $level',
+                'description': '节点说明。',
+              },
           ],
         },
       },
@@ -1375,7 +1505,9 @@ void main() {
         tester.widget<Text>(boosted).textSpan! as TextSpan;
     String paintedText(TextSpan span) =>
         span.toPlainText(includeSemanticsLabels: false);
-    expect(paintedText(boostedText()), '(37% · +3% +4% +5%)');
+    final total = find.byKey(const ValueKey('character-panel-total-暴击'));
+    expect(tester.widget<Text>(total).data, '37%');
+    expect(paintedText(boostedText()), '(25% · +3% +4% +5%)');
     final button = find.byKey(const ValueKey('loadout-effects'));
     await tester.tap(button);
     await tester.pumpAndSettle();
@@ -1399,20 +1531,77 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(description), findsOneWidget);
     }
-    await tester.tap(find.widgetWithText(FilledButton, '应用条件加成'));
+    final chainTab = find.byKey(
+      const ValueKey('loadout-effects-tab-resonanceChain'),
+    );
+    await tester.ensureVisible(chainTab);
+    await tester.tap(chainTab);
+    await tester.pumpAndSettle();
+    final zero = find.byKey(const ValueKey('resonance-level-0'));
+    final second = find.byKey(const ValueKey('resonance-level-2'));
+    final chainTrigger = find.widgetWithText(CheckboxListTile, '第二链触发条件');
+    expect(tester.widget<ChoiceChip>(zero).selected, isTrue);
+    expect(chainTrigger, findsNothing);
+    await tester.tap(second);
+    await tester.pumpAndSettle();
+    expect(find.text('暴击率 +7%'), findsOneWidget);
+    expect(tester.widget<CheckboxListTile>(chainTrigger).value, isFalse);
+    await tester.tap(chainTrigger);
+    await tester.pumpAndSettle();
+
+    final apply = find.widgetWithText(FilledButton, '应用加成');
+    await tester.tap(apply);
     await tester.pumpAndSettle();
     final span = boostedText();
-    expect(paintedText(span), '(43% · +6% +3% +4% +5%)');
+    expect(tester.widget<Text>(total).data, '60%');
+    expect(paintedText(span), '(25% · +6% +3% +4% +5% +17%)');
     final colored = span.children!.whereType<TextSpan>().where(
       (child) => child.style?.color != null,
     );
-    expect(colored.map((child) => child.style!.color).toSet(), hasLength(4));
+    expect(colored.map((child) => child.style!.color).toSet(), hasLength(5));
     expect(colored.map((child) => child.semanticsLabel?.trim()), [
       '固有技能 +6%',
       '武器技能 +3%',
       '合鸣套装 +4%',
       '声骸技能 +5%',
+      '共鸣链 +17%',
     ]);
+
+    final close = find.widgetWithText(TextButton, '关闭');
+    await tester.tap(find.byKey(const ValueKey('character-panel-details')));
+    await tester.pumpAndSettle();
+    final detail = find.widgetWithText(AlertDialog, '散华 · 属性明细');
+    final detailTotal = find.descendant(of: detail, matching: find.text('60%'));
+    final detailBreakdown = find.descendant(
+      of: detail,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            widget.textSpan?.toPlainText(includeSemanticsLabels: false) ==
+                '(25% · +6% +3% +4% +5% +17%)',
+      ),
+    );
+    expect(
+      tester.getCenter(detailTotal).dy,
+      closeTo(tester.getCenter(detailBreakdown).dy, .5),
+    );
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(chainTab);
+    await tester.tap(chainTab);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(second).selected, isTrue);
+    expect(tester.widget<CheckboxListTile>(chainTrigger).value, isTrue);
+    await tester.tap(zero);
+    await tester.pumpAndSettle();
+    expect(chainTrigger, findsNothing);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(total).data, '43%');
+    expect(paintedText(boostedText()), '(25% · +6% +3% +4% +5%)');
 
     await tester.tap(find.byKey(const ValueKey('preview-echo-slot-0')));
     await tester.pumpAndSettle();
@@ -1484,6 +1673,48 @@ void main() {
         greaterThanOrEqualTo(4.5),
         reason: 'GradeChip($label) 对比度不足',
       );
+    }
+
+    for (final label in ['SSS', 'SS', 'S', 'A', 'B', 'C']) {
+      final color = GradeChip.paletteFor(label).fg;
+      for (final opacity in [0.0, 0.14, 0.26]) {
+        final fill = Color.alphaBlend(
+          color.withValues(alpha: opacity),
+          fieldColor,
+        );
+        expect(
+          _contrastRatio(lightText, fill),
+          greaterThanOrEqualTo(7.0),
+          reason: '$label 柱内分数在填充透明度 $opacity 下对比度不足',
+        );
+        expect(
+          _contrastRatio(color, fill),
+          greaterThanOrEqualTo(4.5),
+          reason: '$label 柱内评级在填充透明度 $opacity 下对比度不足',
+        );
+      }
+    }
+    expect(_contrastRatio(subtleText, fieldColor), greaterThanOrEqualTo(4.5));
+
+    for (final tier in const [
+      StatWeightTier.s,
+      StatWeightTier.a,
+      StatWeightTier.b,
+    ]) {
+      final style = statTierStyle(tier)!;
+      for (final bg in [
+        style.bg,
+        fieldColor,
+        panelColor,
+        panelElevated,
+        accentSoftBg,
+      ]) {
+        expect(
+          _contrastRatio(style.fg, bg),
+          greaterThanOrEqualTo(7.0),
+          reason: '词条权重 ${style.label} 档在背景 $bg 上对比度不足',
+        );
+      }
     }
 
     for (final source in EffectSource.values) {
@@ -1581,6 +1812,14 @@ void main() {
       _contrastRatio(tooltipStat.style!.color!, panelElevated),
       greaterThanOrEqualTo(7.0),
     );
+    final tooltipTierA = tester.widget<Text>(
+      find.byKey(const ValueKey('echo-stat-sanhua-sample-sub-共鸣技能伤害加成')).last,
+    );
+    expect(tooltipTierA.style!.color, statTierAFg);
+    expect(
+      _contrastRatio(tooltipTierA.style!.color!, panelElevated),
+      greaterThanOrEqualTo(7.0),
+    );
 
     await mouse.moveTo(const Offset(8, 8));
     await tester.pumpAndSettle();
@@ -1663,6 +1902,235 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('loadout-slot-clear')));
     await tester.pumpAndSettle();
     expect(store.saved.loadouts, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('同种异相可装备，选槽可过滤，配装与合鸣详情显示实际计数', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Object? asset(String name) =>
+        jsonDecode(File('data/$name.json').readAsStringSync());
+    Echo crown(String id, String name) => Echo(
+      id: id,
+      name: name,
+      cost: 4,
+      primary: '暴击',
+      mainValue: 22,
+      secondaryValue: 150,
+      sub: const [],
+      catalogId: id,
+      setId: '6',
+    );
+    final normal = crown('6000042', '无冠者');
+    final nightmare = crown('6000090', '梦魇·无冠者');
+    final phantom = crown('6010042', '异相·无冠者');
+    final library = Library(
+      echoes: [normal, nightmare, phantom, echo],
+      loadouts: [
+        Loadout(
+          characterId: 1102,
+          presetFile: 'calc.json',
+          slots: [normal.id, nightmare.id, null, null, null],
+        ),
+      ],
+    );
+    final store = _TestStore(catalog, library);
+    await tester.pumpWidget(
+      EchoHelperApp(
+        catalog: catalog,
+        encyclopedia: EchoEncyclopedia.fromJson(asset('echo_catalog')),
+        characterStats: characterStats,
+        weapons: weapons,
+        loadoutEffects: LoadoutEffectsCatalog.fromJson(
+          characterData: asset('loadout_character_effects'),
+          weaponData: asset('loadout_weapon_effects'),
+          echoData: asset('loadout_echo_effects'),
+        ),
+        store: store,
+        initialLibrary: library,
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextButton, '角色配装'));
+    await tester.pumpAndSettle();
+
+    Finder badge(int index) =>
+        find.byKey(ValueKey('loadout-slot-duplicate-$index'));
+    final close = find.widgetWithText(TextButton, '关闭');
+    Future<void> openSonataTab() async {
+      final effects = find.byKey(const ValueKey('loadout-effects'));
+      await tester.ensureVisible(effects);
+      await tester.tap(effects);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('loadout-effects-tab-sonata')),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    expect(badge(0), findsNothing);
+    expect(badge(1), findsNothing);
+    await openSonataTab();
+    expect(find.text('已装备 2 件'), findsOneWidget);
+    expect(find.byType(SonataDuplicateWarning), findsNothing);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+
+    final picker = find.byKey(const ValueKey('loadout-slot-picker-2'));
+    await tester.ensureVisible(picker);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    final duplicate = find.byKey(ValueKey('warehouse-echo-${phantom.id}'));
+    final compatible = find.byKey(ValueKey('warehouse-echo-${echo.id}'));
+    final filter = find.byKey(const ValueKey('warehouse-hide-duplicates'));
+    expect(
+      tester.widget<EchoSummaryCard>(duplicate).warningBadge,
+      '同种已装 · 不计套装',
+    );
+    expect(
+      tester.widget<EchoSummaryCard>(duplicate).warningTooltip,
+      contains('与槽位 1 的「无冠者」同种'),
+    );
+    expect(tester.widget<EchoSummaryCard>(compatible).warningBadge, isNull);
+    expect(tester.widget<FilterChip>(filter).selected, isFalse);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(duplicate, findsNothing);
+    expect(compatible, findsOneWidget);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(duplicate);
+    await tester.tap(duplicate);
+    await tester.pumpAndSettle();
+    expect(store.saved.loadouts.single.slots[2], phantom.id);
+
+    expect(badge(0), findsOneWidget);
+    expect(badge(1), findsNothing);
+    expect(badge(2), findsOneWidget);
+    final slotCard = find.byKey(const ValueKey('loadout-slot-card-0'));
+    final material = tester.widget<Material>(
+      find.descendant(of: slotCard, matching: find.byType(Material)).first,
+    );
+    expect(
+      (material.shape! as RoundedRectangleBorder).side.color,
+      warningBorder,
+    );
+    final warningValue = tester
+        .widget<Tooltip>(
+          find.ancestor(of: badge(0), matching: find.byType(Tooltip)).first,
+        )
+        .message!;
+    expect(warningValue, contains('与槽位 3 的「无冠者」同种'));
+    expect(warningValue, contains('异相与本体视为同种，其他前缀不受影响'));
+
+    final echoPreview = find.byKey(const ValueKey('preview-echo-slot-0'));
+    await tester.ensureVisible(echoPreview);
+    await tester.tap(echoPreview);
+    await tester.pumpAndSettle();
+    expect(find.text(warningValue), findsOneWidget);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+
+    await openSonataTab();
+    expect(find.text('有效 2 件 / 已装 3 件'), findsOneWidget);
+    expect(find.text('同种声骸不重复计入套装（异相与本体视为同种）：无冠者'), findsOneWidget);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+
+    final nightmarePicker = find.byKey(const ValueKey('loadout-slot-picker-1'));
+    await tester.ensureVisible(nightmarePicker);
+    await tester.tap(nightmarePicker);
+    await tester.pumpAndSettle();
+    expect(filter, findsNothing);
+    expect(find.text('同种已装 · 不计套装'), findsNothing);
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('词条编辑区按权重档位区分主副词条边框与下拉选项高亮', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1024, 768));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const tiered = Echo(
+      id: 'tiered-echo',
+      name: '分级测试',
+      cost: 4,
+      primary: '暴击',
+      mainValue: 22,
+      secondaryValue: 150,
+      sub: [
+        StatValue('暴击', 8.1),
+        StatValue('共鸣技能伤害加成', 9.4),
+        StatValue('共鸣效率', 8.4),
+        StatValue('防御', 40),
+      ],
+    );
+    final library = Library(echoes: [tiered]);
+    await tester.pumpWidget(
+      EchoHelperApp(
+        catalog: catalog,
+        encyclopedia: encyclopedia,
+        characterStats: characterStats,
+        weapons: weapons,
+        store: _TestStore(catalog, library),
+        initialLibrary: library,
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(OutlinedButton, '编辑'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<CompactSelect<String>>(
+            find.byKey(const ValueKey('echo-main-stat')),
+          )
+          .highlightTier,
+      StatWeightTier.s,
+    );
+    final fixedBox = tester.widget<Container>(
+      find.byKey(const ValueKey('echo-fixed-main-stat')),
+    );
+    expect(
+      (fixedBox.decoration! as BoxDecoration).border,
+      Border.all(color: statTierABorder),
+    );
+    expect(
+      tester
+          .widget<CompactSelect<String>>(
+            find.byKey(const ValueKey('echo-sub-stat-0')),
+          )
+          .highlightTier,
+      StatWeightTier.s,
+    );
+    expect(
+      tester
+          .widget<CompactSelect<String>>(
+            find.byKey(const ValueKey('echo-sub-stat-1')),
+          )
+          .highlightTier,
+      StatWeightTier.a,
+    );
+    expect(
+      tester
+          .widget<CompactSelect<String>>(
+            find.byKey(const ValueKey('echo-sub-stat-2')),
+          )
+          .highlightTier,
+      StatWeightTier.b,
+    );
+    expect(
+      tester
+          .widget<CompactSelect<String>>(
+            find.byKey(const ValueKey('echo-sub-stat-3')),
+          )
+          .highlightTier,
+      StatWeightTier.none,
+    );
+    expect(find.byType(StatTierLegend), findsAtLeastNWidgets(1));
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

@@ -45,7 +45,7 @@ flowchart LR
 | 角色与评分预设 | `characterId` 和 `presetFile` 共同定位配装。`presetFile` 取权重快照中预设的 `file` 字段，名称用于显示。[角色权重](../data/loping151_builtin_weights.json) · [规则说明](../data/loping151_echo_scoring_rules.md) |
 | 声骸及合鸣 | 图鉴物种 ID 与用户声骸 ID 分开。`catalogId` 定位物种，`setId` 定位套装。旧档缺物种 ID 时用名称和 COST 唯一匹配。图鉴只有一种套装时可回退显示该套装。[图鉴资产](../data/echo_catalog.json) · [图鉴解析](../lib/data/echo_encyclopedia.dart) |
 | 角色属性、武器与专武 | 属性按角色 ID 索引。武器使用自己的 `id`，根据角色武器类型决定可装备性。可选的 `signatureCharacterId` 用于标注与搜索专武，解析时校验角色武器类型匹配。[角色属性](../data/character_stats.json) · [共鸣效率基值核对](https://mc.appfeng.com/avatar/1302) · [武器图鉴](../data/weapon_catalog.json) · [武器解析](../lib/domain/weapon_catalog.dart) |
-| 四类技能效果 | 固有技能、武器技能、声骸技能、合鸣效果分别关联角色、武器、声骸物种和套装 ID。描述文本和结构化加成分别维护。涉及数值的更新应核对适用角色、配装要求和战斗触发条件。[角色技能](../data/loadout_character_effects.json) · [武器技能](../data/loadout_weapon_effects.json) · [声骸和套装技能](../data/loadout_echo_effects.json) |
+| 配装效果 | 固有技能与共鸣链关联角色 ID，武器技能、声骸技能与合鸣效果分别关联武器、声骸物种与套装 ID。描述文本和结构化加成分别维护。涉及数值的更新应核对适用角色、配装要求和战斗触发条件。[角色技能与共鸣链](../data/loadout_character_effects.json) · [武器技能](../data/loadout_weapon_effects.json) · [声骸和套装技能](../data/loadout_echo_effects.json) |
 
 更新快照时保留来源、版本或采样日期以及上游稳定 ID。显式区分可稳定计算的属性与描述中的其他效果。修改关联 ID 前核对旧档和图鉴引用。新增资产时更新 Flutter 资产清单，并用资产测试验证解析成功及跨资产引用覆盖。[资产声明](../pubspec.yaml) · [图鉴测试](../test/echo_encyclopedia_test.dart) · [武器测试](../test/weapon_catalog_test.dart) · [技能快照覆盖](../test/loadout_effects_test.dart)
 
@@ -87,9 +87,11 @@ flowchart LR
 
 ### 角色属性与技能效果
 
-面板原值汇总 90 级基础、满级属性节点及原快照内已计入的常驻固有技能、90 级武器基础属性和声骸词条。攻击百分比乘角色和武器的基础攻击之和，生命和防御百分比乘角色对应的基础数值，再加固定值。配装技能增益在此基础上按四类来源独立加总，扣除原值已计入的同一常驻固有效果。全属性伤害加成按当前角色元素展示。高亮随当前预设，配装后的额外增益独立于声骸评分。[角色面板计算](../lib/domain/character_stats.dart) · [角色面板展示](../lib/ui/character_panel.dart)
+面板原值汇总 90 级基础、满级属性节点及原快照内已计入的常驻固有技能、90 级武器基础属性和声骸词条。攻击百分比乘角色和武器的基础攻击之和，生命和防御百分比乘角色对应的基础数值，再加固定值。配装效果在此基础上按来源加总，扣除原值已计入的同一常驻固有效果。全属性伤害加成按当前角色元素展示。高亮随当前预设，配装后的额外增益独立于声骸评分。[角色面板计算](../lib/domain/character_stats.dart) · [角色面板展示](../lib/ui/character_panel.dart)
 
-合鸣按同套装中的不同声骸种类计数，异相与本体归为同种。满足件数才可应用相应效果，首位声骸技能以第一槽位判定。已结构化的角色限定和联动装备由当前配装判断。标注战斗触发条件的加成默认关闭，用户开启后才计入，界面确保同组互斥选项单选。武器技能快照按谐振 1 阶。共鸣链、单招倍率、抗性、无视防御、伤害加深和只作用于队友的效果属于说明或其他战斗机制，面板只计算能够换算的自身属性。[配装效果与条件](../lib/domain/loadout_effects.dart) · [条件选择](../lib/ui/loadout_effects.dart) · [加成测试](../test/loadout_effects_test.dart)
+合鸣按套装 ID 与声骸种类计数。异相优先通过图鉴的 `baseEchoId` 找到本体，旧档名称回退时只移除「异相」前缀，保留「梦魇」「共鸣回响」「双极」等前缀。同套装的同种声骸只计一件有效件数，候选冲突检查排除正在编辑的槽位，提示与过滤允许用户自行取舍。槽位贡献柱直接读取每槽已有评分，柱高以 50 分为上限，合鸣去重与槽位评分独立。[配装效果](../lib/domain/loadout_effects.dart) · [配装界面](../lib/ui/collection.dart) · [合鸣测试](../test/loadout_effects_test.dart)
+
+达到有效件数后才可应用合鸣效果，首位声骸技能以第一槽位判定。已结构化的角色限定和联动装备由当前配装判断。共鸣链从 0 链开始预览，选定链数后启用已解锁节点的常驻加成。战斗触发加成由用户勾选，界面确保同组互斥选项单选。武器技能快照按谐振 1 阶。面板直接计算自身属性，单招倍率、抗性、无视防御、伤害加深和仅作用于队友的效果保留说明。[配装效果与条件](../lib/domain/loadout_effects.dart) · [条件选择](../lib/ui/loadout_effects.dart) · [加成测试](../test/loadout_effects_test.dart)
 
 ## 开发与变更验收
 

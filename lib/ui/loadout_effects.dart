@@ -9,6 +9,7 @@ extension EffectSourceStyle on EffectSource {
     EffectSource.weapon => '武器技能',
     EffectSource.sonata => '合鸣套装',
     EffectSource.echo => '声骸技能',
+    EffectSource.resonanceChain => '共鸣链',
   };
 
   Color get color => switch (this) {
@@ -16,25 +17,34 @@ extension EffectSourceStyle on EffectSource {
     EffectSource.weapon => const Color(0xFF6DD5FA),
     EffectSource.sonata => const Color(0xFFC99BFF),
     EffectSource.echo => const Color(0xFFFF8EA8),
+    EffectSource.resonanceChain => const Color(0xFF8FE0AC),
   };
 }
 
-Future<Set<EffectTrigger>?> showLoadoutEffects(
+Future<({int resonanceLevel, Set<EffectTrigger> selected})?> showLoadoutEffects(
   BuildContext context, {
   required String characterName,
   required List<LoadoutEffectOwner> owners,
   required Set<EffectTrigger> selected,
-}) => showDialog<Set<EffectTrigger>>(
+  required int resonanceLevel,
+}) => showDialog<({int resonanceLevel, Set<EffectTrigger> selected})>(
   context: context,
-  builder: (context) => _EffectsDialog(characterName, owners, selected),
+  builder: (context) =>
+      _EffectsDialog(characterName, owners, selected, resonanceLevel),
 );
 
 class _EffectsDialog extends StatefulWidget {
-  const _EffectsDialog(this.characterName, this.owners, this.selected);
+  const _EffectsDialog(
+    this.characterName,
+    this.owners,
+    this.selected,
+    this.resonanceLevel,
+  );
 
   final String characterName;
   final List<LoadoutEffectOwner> owners;
   final Set<EffectTrigger> selected;
+  final int resonanceLevel;
 
   @override
   State<_EffectsDialog> createState() => _EffectsDialogState();
@@ -42,6 +52,15 @@ class _EffectsDialog extends StatefulWidget {
 
 class _EffectsDialogState extends State<_EffectsDialog> {
   late final _selected = {...widget.selected};
+  late int _resonanceLevel = widget.resonanceLevel;
+
+  void _chooseResonanceLevel(int level) => setState(() {
+    _resonanceLevel = level;
+    _selected.retainAll({
+      for (final owner in loadoutEffectsAtResonanceLevel(widget.owners, level))
+        ...owner.triggersAtResonanceLevel(level),
+    });
+  });
 
   void _toggle(EffectTrigger trigger, bool value) => setState(() {
     if (!value) {
@@ -61,11 +80,19 @@ class _EffectsDialogState extends State<_EffectsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final hasTriggers = widget.owners.any((owner) => owner.triggers.isNotEmpty);
+    final owners = loadoutEffectsAtResonanceLevel(
+      widget.owners,
+      _resonanceLevel,
+    ).toList();
+    final canApply = owners.any(
+      (owner) =>
+          owner.source == EffectSource.resonanceChain ||
+          owner.triggersAtResonanceLevel(_resonanceLevel).isNotEmpty,
+    );
     return DefaultTabController(
       length: EffectSource.values.length,
       child: AlertDialog(
-        title: Text('${widget.characterName} · 技能与套装'),
+        title: Text('${widget.characterName} · 技能、套装、共鸣链'),
         contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
         content: SizedBox(
           width: 620,
@@ -90,7 +117,8 @@ class _EffectsDialogState extends State<_EffectsDialog> {
               Expanded(
                 child: TabBarView(
                   children: [
-                    for (final source in EffectSource.values) _tab(source),
+                    for (final source in EffectSource.values)
+                      _tab(source, owners),
                   ],
                 ),
               ),
@@ -98,48 +126,81 @@ class _EffectsDialogState extends State<_EffectsDialog> {
           ),
         ),
         actions: [
-          if (hasTriggers && _selected.isNotEmpty)
+          if (_selected.isNotEmpty || _resonanceLevel > 0)
             TextButton(
-              onPressed: () => setState(_selected.clear),
+              onPressed: () => setState(() {
+                _selected.clear();
+                _resonanceLevel = 0;
+              }),
               child: const Text('清除选择'),
             ),
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('关闭'),
           ),
-          if (hasTriggers)
+          if (canApply)
             FilledButton(
-              onPressed: () => Navigator.pop(context, _selected.toSet()),
-              child: const Text('应用条件加成'),
+              onPressed: () => Navigator.pop(context, (
+                resonanceLevel: _resonanceLevel,
+                selected: _selected.toSet(),
+              )),
+              child: const Text('应用加成'),
             ),
         ],
       ),
     );
   }
 
-  Widget _tab(EffectSource source) {
-    final owners = widget.owners
-        .where((owner) => owner.source == source)
-        .toList();
+  Widget _tab(EffectSource source, List<LoadoutEffectOwner> available) {
+    final owners = available.where((owner) => owner.source == source).toList();
     if (owners.isEmpty) {
       final empty = switch (source) {
         EffectSource.inherent => '暂无固有技能资料',
         EffectSource.weapon => '未装备武器',
         EffectSource.sonata => '暂无已识别的合鸣套装',
         EffectSource.echo => '未装备声骸',
+        EffectSource.resonanceChain => '暂无共鸣链资料',
       };
       return Center(child: Text(empty));
     }
-    return ListView.separated(
-      key: PageStorageKey(source),
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      itemCount: owners.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (context, index) => LoadoutEffectDetails(
-        owner: owners[index],
-        selected: _selected,
-        onToggle: _toggle,
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (source == EffectSource.resonanceChain)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              spacing: 6,
+              children: [
+                for (
+                  var level = 0;
+                  level <= owners.single.effects.length;
+                  level++
+                )
+                  ChoiceChip(
+                    key: ValueKey('resonance-level-$level'),
+                    label: Text('$level 链'),
+                    selected: _resonanceLevel == level,
+                    onSelected: (_) => _chooseResonanceLevel(level),
+                  ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: ListView.separated(
+            key: PageStorageKey(source),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            itemCount: owners.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (context, index) => LoadoutEffectDetails(
+              owner: owners[index],
+              resonanceLevel: _resonanceLevel,
+              selected: _selected,
+              onToggle: _toggle,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -148,18 +209,25 @@ class LoadoutEffectDetails extends StatelessWidget {
   const LoadoutEffectDetails({
     super.key,
     required this.owner,
+    this.resonanceLevel = 0,
     this.selected = const {},
     this.onToggle,
   });
 
   final LoadoutEffectOwner owner;
+  final int resonanceLevel;
   final Set<EffectTrigger> selected;
   final void Function(EffectTrigger, bool)? onToggle;
 
   @override
   Widget build(BuildContext context) {
+    final hasDuplicateSpecies =
+        owner.source == EffectSource.sonata &&
+        owner.duplicateSpecies.isNotEmpty;
     final status = switch (owner.source) {
       EffectSource.weapon => '谐振 1 阶',
+      EffectSource.sonata when hasDuplicateSpecies =>
+        '有效 ${owner.setCount} 件 / 已装 ${owner.equippedSetCount} 件',
       EffectSource.sonata => '已装备 ${owner.setCount} 件',
       EffectSource.echo => owner.slot == 0 ? '首位声骸' : '槽位 ${owner.slot! + 1}',
       _ => null,
@@ -170,26 +238,40 @@ class LoadoutEffectDetails extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionHeading(
-            owner.name,
-            trailing: status == null
-                ? null
-                : Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
+          if (owner.source != EffectSource.resonanceChain)
+            SectionHeading(
+              owner.name,
+              trailing: status == null
+                  ? null
+                  : Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: hasDuplicateSpecies ? warningBg : panelColor,
+                        border: Border.all(
+                          color: hasDuplicateSpecies
+                              ? warningBorder
+                              : lineColor,
+                        ),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        status,
+                        style: TextStyle(
+                          color: hasDuplicateSpecies ? warningText : muted,
+                          fontSize: 11,
+                        ),
+                      ),
                     ),
-                    decoration: BoxDecoration(
-                      color: panelColor,
-                      border: Border.all(color: lineColor),
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Text(
-                      status,
-                      style: const TextStyle(color: muted, fontSize: 11),
-                    ),
-                  ),
-          ),
+            ),
+          if (hasDuplicateSpecies) ...[
+            SonataDuplicateWarning(
+              '同种声骸不重复计入套装（异相与本体视为同种）：${owner.duplicateSpecies.join('、')}',
+            ),
+            const SizedBox(height: 8),
+          ],
           if (owner.effects.isEmpty)
             const Text('暂无图鉴说明', style: TextStyle(color: muted)),
           for (final (index, effect) in owner.effects.indexed) ...[
@@ -202,7 +284,7 @@ class LoadoutEffectDetails extends StatelessWidget {
   }
 
   Widget _effect(LoadoutEffect effect) {
-    final applies = owner.applies(effect);
+    final applies = owner.applies(effect, resonanceLevel: resonanceLevel);
     final permanent = <EffectBonus>[];
     final triggers = <EffectTrigger, List<EffectBonus>>{};
     for (final bonus in owner.bonuses(effect)) {
@@ -220,7 +302,9 @@ class LoadoutEffectDetails extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
-              effect.name,
+              effect.resonanceLevel == null
+                  ? effect.name
+                  : '${effect.resonanceLevel} 链 · ${effect.name}',
               style: TextStyle(
                 color: owner.source.color,
                 fontWeight: FontWeight.w700,
@@ -284,6 +368,34 @@ class LoadoutEffectDetails extends StatelessWidget {
       ],
     );
   }
+}
+
+class SonataDuplicateWarning extends StatelessWidget {
+  const SonataDuplicateWarning(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    decoration: BoxDecoration(
+      color: warningBg,
+      border: Border.all(color: warningBorder),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.warning_amber_rounded, color: warningText, size: 16),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            message,
+            style: const TextStyle(color: warningText, fontSize: 11),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 String _bonusLabel(Iterable<EffectBonus> bonuses) => bonuses

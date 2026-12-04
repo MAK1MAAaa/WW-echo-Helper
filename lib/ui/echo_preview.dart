@@ -16,6 +16,8 @@ class EchoSummaryCard extends StatelessWidget {
     this.onEdit,
     this.onSelect,
     this.scoreLabel,
+    this.warningBadge,
+    this.warningTooltip,
     this.selected = false,
   });
 
@@ -27,6 +29,8 @@ class EchoSummaryCard extends StatelessWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onSelect;
   final String? scoreLabel;
+  final String? warningBadge;
+  final String? warningTooltip;
   final bool selected;
 
   void _showDetails(BuildContext context) {
@@ -37,7 +41,15 @@ class EchoSummaryCard extends StatelessWidget {
         content: SizedBox(
           width: 320,
           child: SingleChildScrollView(
-            child: EchoStatDetails(echo: echo, preset: preset, attr: attr),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const StatTierLegend(),
+                const SizedBox(height: 8),
+                EchoStatDetails(echo: echo, preset: preset, attr: attr),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -53,11 +65,18 @@ class EchoSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scoreText = score.score.toStringAsFixed(2);
-    final primaryMatches =
-        mainStatWeight(preset, echo.cost, echo.primary, attr: attr) > 0;
+    final primaryStyle = statTierStyle(
+      mainStatWeightTier(preset, echo.cost, echo.primary, attr: attr),
+    );
     final details = EchoStatDetails(echo: echo, preset: preset, attr: attr);
     final shape = RoundedRectangleBorder(
-      side: BorderSide(color: selected ? accent : lineStrong),
+      side: BorderSide(
+        color: warningBadge != null
+            ? warningBorder
+            : selected
+            ? accent
+            : lineStrong,
+      ),
       borderRadius: BorderRadius.circular(10),
     );
     final edit = onEdit;
@@ -105,6 +124,10 @@ class EchoSummaryCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
+                if (warningTooltip case final warning?) ...[
+                  Text(warning, style: const TextStyle(color: warningText)),
+                  const SizedBox(height: 6),
+                ],
                 details,
               ],
             ),
@@ -169,9 +192,9 @@ class EchoSummaryCard extends StatelessWidget {
                             TextSpan(text: '$set · '),
                           TextSpan(
                             text: statTitle(echo.primary),
-                            style: primaryMatches
-                                ? const TextStyle(
-                                    color: accent,
+                            style: primaryStyle != null
+                                ? TextStyle(
+                                    color: primaryStyle.fg,
                                     fontWeight: FontWeight.w600,
                                   )
                                 : null,
@@ -182,6 +205,31 @@ class EchoSummaryCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 11, color: muted),
                     ),
+                    if (warningBadge case final label?) ...[
+                      const SizedBox(height: 5),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: warningBg,
+                            border: Border.all(color: warningBorder),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            label,
+                            style: const TextStyle(
+                              color: warningText,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                     if (edit == null) ...[const SizedBox(height: 6), rating],
                   ],
                 ),
@@ -214,6 +262,7 @@ Future<void> showEchoPreview(
   required List<LoadoutEffectOwner> effects,
   required ScoringPreset preset,
   required String attr,
+  String? sonataWarning,
 }) => showDialog<void>(
   context: context,
   builder: (context) => AlertDialog(
@@ -247,7 +296,13 @@ Future<void> showEchoPreview(
                         ),
                     ],
                   ),
+                  if (sonataWarning != null) ...[
+                    const SizedBox(height: 8),
+                    SonataDuplicateWarning(sonataWarning),
+                  ],
                   const Divider(),
+                  const StatTierLegend(),
+                  const SizedBox(height: 8),
                   EchoStatDetails(echo: echo, preset: preset, attr: attr),
                 ],
               ),
@@ -301,9 +356,9 @@ class EchoStatDetails extends StatelessWidget {
           ),
           keyPrefix: 'echo-stat-${echo.id}-main',
           compact: compact,
-          matches: (stat) =>
-              rule != null &&
-              mainStatWeight(rule, echo.cost, stat, attr: attr) > 0,
+          tierOf: (stat) => rule == null
+              ? StatWeightTier.none
+              : mainStatWeightTier(rule, echo.cost, stat, attr: attr),
         ),
         SizedBox(height: compact ? 5 : 8),
         _StatList(
@@ -311,7 +366,9 @@ class EchoStatDetails extends StatelessWidget {
           echo.sub,
           keyPrefix: 'echo-stat-${echo.id}-sub',
           compact: compact,
-          matches: (stat) => rule != null && subStatWeight(rule, stat) > 0,
+          tierOf: (stat) => rule == null
+              ? StatWeightTier.none
+              : subStatWeightTier(rule, stat),
         ),
       ],
     );
@@ -324,33 +381,48 @@ class _StatList extends StatelessWidget {
     this.stats, {
     required this.keyPrefix,
     required this.compact,
-    required this.matches,
+    required this.tierOf,
   });
 
   final String label;
   final List<StatValue> stats;
   final String keyPrefix;
   final bool compact;
-  final bool Function(String) matches;
+  final StatWeightTier Function(String) tierOf;
 
   Widget _statRow(StatValue stat) {
-    final matched = matches(stat.stat);
+    final tier = tierOf(stat.stat);
+    final tierStyle = statTierStyle(tier);
     final style = TextStyle(
-      color: matched ? accent : lightText,
-      fontWeight: matched ? FontWeight.w700 : null,
+      color: tierStyle?.fg ?? lightText,
+      fontWeight: switch (tier) {
+        StatWeightTier.s => FontWeight.w700,
+        StatWeightTier.a || StatWeightTier.b => FontWeight.w600,
+        StatWeightTier.none => null,
+      },
       fontSize: compact ? 12 : null,
       height: compact ? 1.15 : null,
     );
     return Padding(
       padding: EdgeInsets.only(top: compact ? 2 : 3),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: Text(
-              statTitle(stat.stat),
-              key: ValueKey('$keyPrefix-${stat.stat}'),
-              style: style,
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    statTitle(stat.stat),
+                    key: ValueKey('$keyPrefix-${stat.stat}'),
+                    style: style,
+                  ),
+                ),
+                if (!compact && tier != StatWeightTier.none) ...[
+                  const SizedBox(width: 5),
+                  StatTierBadge(tier),
+                ],
+              ],
             ),
           ),
           SizedBox(width: compact ? 4 : 7),
