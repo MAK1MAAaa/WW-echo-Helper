@@ -11,9 +11,12 @@ dependencies:
   flutter:
     sdk: flutter
   file_selector: ^1.1.0
+  flutter_onnxruntime: 1.10.0
   material_ui: ^1.1.0
+  pasteboard: 0.6.2
   path: ^1.9.1
   path_provider: ^2.1.6
+  web: 1.1.2
 
 dev_dependencies:
   flutter_test:
@@ -29,3 +32,7 @@ flutter:
     - data/loadout_character_effects.json
     - data/loadout_weapon_effects.json
     - data/loadout_echo_effects.json
+    - assets/ocr/ppocrv5-mobile-rec-ctc.onnx
+    - assets/ocr/ppocrv5-dictionary.txt
+    - assets/ocr/LICENSE
+    - assets/ocr/NOTICE.md

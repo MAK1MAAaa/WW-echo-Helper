@@ -21,6 +21,14 @@ void main() {
     expect(bellSets, containsAll(['隐世回光', '轻云出月']));
   });
 
+  test('寂寞小姐与巨布偶采用普通装备物品的合鸣套装', () async {
+    final data = await rootBundle.loadString('data/echo_catalog.json');
+    final encyclopedia = EchoEncyclopedia.fromJson(jsonDecode(data));
+
+    expect(encyclopedia.echoesById['6000070']!.setIds, ['10', '14']);
+    expect(encyclopedia.echoesById['6000081']!.setIds, ['10', '12']);
+  });
+
   test('从图鉴补全单套装声骸，按图鉴 ID 区分变体，旧档按原名和 COST 匹配', () async {
     final data = await rootBundle.loadString('data/echo_catalog.json');
     final encyclopedia = EchoEncyclopedia.fromJson(jsonDecode(data));
