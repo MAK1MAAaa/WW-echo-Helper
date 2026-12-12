@@ -12,12 +12,14 @@ extension EffectSourceStyle on EffectSource {
     EffectSource.resonanceChain => '共鸣链',
   };
 
-  Color get color => switch (this) {
-    EffectSource.inherent => const Color(0xFFF6C270),
-    EffectSource.weapon => const Color(0xFF6DD5FA),
-    EffectSource.sonata => const Color(0xFFC99BFF),
-    EffectSource.echo => const Color(0xFFFF8EA8),
-    EffectSource.resonanceChain => const Color(0xFF8FE0AC),
+  Color color(EchoPalette colors) => switch (this) {
+    EffectSource.inherent => colors.statTierSFg,
+    EffectSource.weapon =>
+      colors.isDark ? const Color(0xFF6DD5FA) : const Color(0xFF006694),
+    EffectSource.sonata => colors.statTierAFg,
+    EffectSource.echo =>
+      colors.isDark ? const Color(0xFFFF8EA8) : const Color(0xFFB02361),
+    EffectSource.resonanceChain => colors.positiveColor,
   };
 }
 
@@ -109,7 +111,7 @@ class _EffectsDialogState extends State<_EffectsDialog> {
                       key: ValueKey('loadout-effects-tab-${source.name}'),
                       child: Text(
                         source.label,
-                        style: TextStyle(color: source.color),
+                        style: TextStyle(color: source.color(context.colors)),
                       ),
                     ),
                 ],
@@ -221,6 +223,7 @@ class LoadoutEffectDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final hasDuplicateSpecies =
         owner.source == EffectSource.sonata &&
         owner.duplicateSpecies.isNotEmpty;
@@ -233,8 +236,8 @@ class LoadoutEffectDetails extends StatelessWidget {
       _ => null,
     };
     return Panel(
-      tint: fieldColor,
-      borderColor: lineColor,
+      tint: colors.fieldColor,
+      borderColor: colors.lineColor,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -249,18 +252,22 @@ class LoadoutEffectDetails extends StatelessWidget {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: hasDuplicateSpecies ? warningBg : panelColor,
+                        color: hasDuplicateSpecies
+                            ? colors.warningBg
+                            : colors.panelColor,
                         border: Border.all(
                           color: hasDuplicateSpecies
-                              ? warningBorder
-                              : lineColor,
+                              ? colors.warningBorder
+                              : colors.lineColor,
                         ),
                         borderRadius: BorderRadius.circular(5),
                       ),
                       child: Text(
                         status,
                         style: TextStyle(
-                          color: hasDuplicateSpecies ? warningText : muted,
+                          color: hasDuplicateSpecies
+                              ? colors.warningText
+                              : colors.muted,
                           fontSize: 11,
                         ),
                       ),
@@ -273,17 +280,18 @@ class LoadoutEffectDetails extends StatelessWidget {
             const SizedBox(height: 8),
           ],
           if (owner.effects.isEmpty)
-            const Text('暂无图鉴说明', style: TextStyle(color: muted)),
+            Text('暂无图鉴说明', style: TextStyle(color: colors.muted)),
           for (final (index, effect) in owner.effects.indexed) ...[
             if (index > 0) const Divider(),
-            _effect(effect),
+            _effect(effect, colors),
           ],
         ],
       ),
     );
   }
 
-  Widget _effect(LoadoutEffect effect) {
+  Widget _effect(LoadoutEffect effect, EchoPalette colors) {
+    final sourceColor = owner.source.color(colors);
     final applies = owner.applies(effect, resonanceLevel: resonanceLevel);
     final permanent = <EffectBonus>[];
     final triggers = <EffectTrigger, List<EffectBonus>>{};
@@ -305,10 +313,7 @@ class LoadoutEffectDetails extends StatelessWidget {
               effect.resonanceLevel == null
                   ? effect.name
                   : '${effect.resonanceLevel} 链 · ${effect.name}',
-              style: TextStyle(
-                color: owner.source.color,
-                fontWeight: FontWeight.w700,
-              ),
+              style: TextStyle(color: sourceColor, fontWeight: FontWeight.w700),
             ),
             if (owner.source == EffectSource.sonata)
               Container(
@@ -317,16 +322,16 @@ class LoadoutEffectDetails extends StatelessWidget {
                   vertical: 1.5,
                 ),
                 decoration: BoxDecoration(
-                  color: applies ? positiveBg : panelColor,
+                  color: applies ? colors.positiveBg : colors.panelColor,
                   border: Border.all(
-                    color: applies ? positiveBorder : lineColor,
+                    color: applies ? colors.positiveBorder : colors.lineColor,
                   ),
                   borderRadius: BorderRadius.circular(5),
                 ),
                 child: Text(
                   applies ? '件数达标' : '件数不足',
                   style: TextStyle(
-                    color: applies ? positiveColor : muted,
+                    color: applies ? colors.positiveColor : colors.muted,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
                   ),
@@ -337,18 +342,15 @@ class LoadoutEffectDetails extends StatelessWidget {
         const SizedBox(height: 5),
         Text(
           effect.description,
-          style: const TextStyle(
-            color: lightText,
+          style: TextStyle(
+            color: colors.primaryText,
             fontSize: 12.5,
             height: 1.45,
           ),
         ),
         if (applies && permanent.isNotEmpty && onToggle != null) ...[
           const SizedBox(height: 6),
-          Text(
-            _bonusLabel(permanent),
-            style: TextStyle(color: owner.source.color),
-          ),
+          Text(_bonusLabel(permanent), style: TextStyle(color: sourceColor)),
         ],
         if (applies && onToggle != null)
           for (final MapEntry(key: trigger, value: bonuses) in triggers.entries)
@@ -362,7 +364,7 @@ class LoadoutEffectDetails extends StatelessWidget {
               title: Text(trigger.condition),
               subtitle: Text(
                 _bonusLabel(bonuses),
-                style: TextStyle(color: owner.source.color),
+                style: TextStyle(color: sourceColor),
               ),
             ),
       ],
@@ -379,18 +381,22 @@ class SonataDuplicateWarning extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
     decoration: BoxDecoration(
-      color: warningBg,
-      border: Border.all(color: warningBorder),
+      color: context.colors.warningBg,
+      border: Border.all(color: context.colors.warningBorder),
       borderRadius: BorderRadius.circular(6),
     ),
     child: Row(
       children: [
-        const Icon(Icons.warning_amber_rounded, color: warningText, size: 16),
+        Icon(
+          Icons.warning_amber_rounded,
+          color: context.colors.warningText,
+          size: 16,
+        ),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
             message,
-            style: const TextStyle(color: warningText, fontSize: 11),
+            style: TextStyle(color: context.colors.warningText, fontSize: 11),
           ),
         ),
       ],

@@ -65,17 +65,17 @@ class EchoSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scoreText = score.score.toStringAsFixed(2);
-    final primaryStyle = statTierStyle(
+    final primaryStyle = context.colors.statTierStyle(
       mainStatWeightTier(preset, echo.cost, echo.primary, attr: attr),
     );
     final details = EchoStatDetails(echo: echo, preset: preset, attr: attr);
     final shape = RoundedRectangleBorder(
       side: BorderSide(
         color: warningBadge != null
-            ? warningBorder
+            ? context.colors.warningBorder
             : selected
-            ? accent
-            : lineColor,
+            ? context.colors.accent
+            : context.colors.lineColor,
       ),
       borderRadius: BorderRadius.circular(10),
     );
@@ -95,7 +95,7 @@ class EchoSummaryCard extends StatelessWidget {
                 child: Text(
                   scoreLabel == null ? scoreText : '$scoreLabel $scoreText',
                   style: TextStyle(
-                    color: accent,
+                    color: context.colors.accent,
                     fontSize: scoreLabel == null ? 20 : 15,
                     fontWeight: FontWeight.w700,
                     fontFeatures: tabularFigures,
@@ -119,10 +119,18 @@ class EchoSummaryCard extends StatelessWidget {
       ],
     );
     return Tooltip(
-      textStyle: const TextStyle(color: lightText, fontSize: 12, height: 1.4),
+      textStyle: TextStyle(
+        color: context.colors.primaryText,
+        fontSize: 12,
+        height: 1.4,
+      ),
       richMessage: WidgetSpan(
         child: DefaultTextStyle(
-          style: const TextStyle(color: lightText, fontSize: 12, height: 1.4),
+          style: TextStyle(
+            color: context.colors.primaryText,
+            fontSize: 12,
+            height: 1.4,
+          ),
           child: SizedBox(
             width: 232,
             child: Column(
@@ -131,14 +139,17 @@ class EchoSummaryCard extends StatelessWidget {
               children: [
                 Text(
                   echoTitle(echo),
-                  style: const TextStyle(
-                    color: lightText,
+                  style: TextStyle(
+                    color: context.colors.primaryText,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 6),
                 if (warningTooltip case final warning?) ...[
-                  Text(warning, style: const TextStyle(color: warningText)),
+                  Text(
+                    warning,
+                    style: TextStyle(color: context.colors.warningText),
+                  ),
                   const SizedBox(height: 6),
                 ],
                 details,
@@ -151,22 +162,14 @@ class EchoSummaryCard extends StatelessWidget {
       margin: const EdgeInsets.all(8),
       padding: const EdgeInsets.all(11),
       verticalOffset: 18,
-      decoration: BoxDecoration(
-        color: panelElevated,
-        border: Border.all(color: lineStrong),
-        borderRadius: BorderRadius.circular(9),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.55),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
       excludeFromSemantics: true,
       ignorePointer: true,
       child: Material(
-        color: selected ? accentSoftBg : panelElevated,
+        color: selected
+            ? context.colors.accentSoftBg
+            : context.colors.panelColor,
+        elevation: 2,
+        shadowColor: context.colors.panelShadow,
         shape: shape,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -192,8 +195,8 @@ class EchoSummaryCard extends StatelessWidget {
                           child: Text(
                             echoTitle(echo),
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: lightText,
+                            style: TextStyle(
+                              color: context.colors.primaryText,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -221,7 +224,10 @@ class EchoSummaryCard extends StatelessWidget {
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, color: muted),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.colors.muted,
+                      ),
                     ),
                     if (warningBadge case final label?) ...[
                       const SizedBox(height: 5),
@@ -233,14 +239,16 @@ class EchoSummaryCard extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: warningBg,
-                            border: Border.all(color: warningBorder),
+                            color: context.colors.warningBg,
+                            border: Border.all(
+                              color: context.colors.warningBorder,
+                            ),
                             borderRadius: BorderRadius.circular(5),
                           ),
                           child: Text(
                             label,
-                            style: const TextStyle(
-                              color: warningText,
+                            style: TextStyle(
+                              color: context.colors.warningText,
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
                             ),
@@ -258,7 +266,9 @@ class EchoSummaryCard extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(13, 8, 13, 11),
                 decoration: BoxDecoration(
                   border: Border(
-                    top: BorderSide(color: lineColor.withValues(alpha: 0.7)),
+                    top: BorderSide(
+                      color: context.colors.lineColor.withValues(alpha: 0.7),
+                    ),
                   ),
                 ),
                 child: rating,
@@ -292,7 +302,7 @@ Future<void> showEchoPreview(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Panel(
-              tint: fieldColor,
+              tint: context.colors.fieldColor,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -305,12 +315,15 @@ Future<void> showEchoPreview(
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text('槽位 $slot', style: const TextStyle(color: muted)),
+                      Text(
+                        '槽位 $slot',
+                        style: TextStyle(color: context.colors.muted),
+                      ),
                       if (setName != null) Text(setName),
                       if (score != null)
                         Text(
                           '${score.score.toStringAsFixed(2)} 分 · ${score.grade}',
-                          style: const TextStyle(color: accent),
+                          style: TextStyle(color: context.colors.accent),
                         ),
                     ],
                   ),
@@ -408,11 +421,11 @@ class _StatList extends StatelessWidget {
   final bool compact;
   final StatWeightTier Function(String) tierOf;
 
-  Widget _statRow(StatValue stat) {
+  Widget _statRow(BuildContext context, StatValue stat) {
     final tier = tierOf(stat.stat);
-    final tierStyle = statTierStyle(tier);
+    final tierStyle = context.colors.statTierStyle(tier);
     final style = TextStyle(
-      color: tierStyle?.fg ?? lightText,
+      color: tierStyle?.fg ?? context.colors.primaryText,
       fontWeight: switch (tier) {
         StatWeightTier.s => FontWeight.w700,
         StatWeightTier.a || StatWeightTier.b => FontWeight.w600,
@@ -457,8 +470,8 @@ class _StatList extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(label, style: const TextStyle(color: muted, fontSize: 12)),
-      for (final stat in stats) _statRow(stat),
+      Text(label, style: TextStyle(color: context.colors.muted, fontSize: 12)),
+      for (final stat in stats) _statRow(context, stat),
     ],
   );
 }

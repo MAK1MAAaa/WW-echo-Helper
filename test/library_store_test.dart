@@ -32,6 +32,49 @@ void main() {
     legacyFile: legacy,
   );
 
+  test('主题默认浅色，重启后恢复选择且与声骸档案互不覆盖', () async {
+    final current = store();
+    expect(await current.loadDarkMode(), isFalse);
+    expect(await applicationDirectory.exists(), isFalse);
+
+    await current.saveDarkMode(true);
+    final local = File(path.join(applicationDirectory.path, 'library.json'));
+    expect(await local.exists(), isFalse);
+    await current.save(Library.empty().copyWith(resourceMode: 'experience'));
+    expect(await store().loadDarkMode(), isTrue);
+    final snapshot = await local.readAsBytes();
+
+    await current.saveDarkMode(false);
+    expect(await store().loadDarkMode(), isFalse);
+    expect(await local.readAsBytes(), snapshot);
+  });
+
+  test('连续切换主题并保存声骸时，退出刷新保留最后一次选择', () async {
+    final current = store();
+    final pending = [
+      current.saveDarkMode(true),
+      current.save(Library.empty().copyWith(resourceMode: 'tuners')),
+      current.saveDarkMode(false),
+      current.saveDarkMode(true),
+    ];
+    await current.flush();
+    expect(await store().loadDarkMode(), isTrue);
+    expect((await store().load()).resourceMode, 'tuners');
+    await Future.wait(pending);
+  });
+
+  test('主题文件损坏时回退浅色，声骸档案仍可独立读写', () async {
+    final current = store();
+    await applicationDirectory.create();
+    final theme = File(path.join(applicationDirectory.path, 'theme.txt'));
+    await theme.writeAsBytes([0xff]);
+    expect(await current.loadDarkMode(), isFalse);
+    await current.save(Library.empty().copyWith(resourceMode: 'balanced'));
+    expect((await current.load()).resourceMode, 'balanced');
+    await current.saveDarkMode(true);
+    expect(await store().loadDarkMode(), isTrue);
+  });
+
   test('新档不存在时读旧 Electron 文件，保存后以新档为准', () async {
     const oldInventory = ResourceInventory(experience: 0, tuners: 30);
     final old = Library.empty().copyWith(

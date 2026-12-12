@@ -40,20 +40,23 @@ class WeaponName extends StatelessWidget {
         weapon.name,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: lightText, fontWeight: FontWeight.w600),
+        style: TextStyle(
+          color: context.colors.primaryText,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       if (signatureOwner case final owner?)
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
           decoration: BoxDecoration(
-            color: accentSoftBg,
-            border: Border.all(color: accentBorder),
+            color: context.colors.accentSoftBg,
+            border: Border.all(color: context.colors.accentBorder),
             borderRadius: BorderRadius.circular(5),
           ),
           child: Text(
             '${owner}专武',
-            style: const TextStyle(
-              color: accent,
+            style: TextStyle(
+              color: context.colors.accent,
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
             ),
@@ -70,7 +73,10 @@ class WeaponStatsLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final starColor = weapon.rarity >= 5 ? accent : const Color(0xFFC99BFF);
+    final colors = context.colors;
+    final starColor = weapon.rarity >= 5
+        ? colors.statTierSFg
+        : colors.statTierAFg;
     return Wrap(
       spacing: 8,
       runSpacing: 2,
@@ -86,8 +92,8 @@ class WeaponStatsLine extends StatelessWidget {
         ),
         Text(
           '基础攻击力 ${numericText(weapon.attack)}',
-          style: const TextStyle(
-            color: muted,
+          style: TextStyle(
+            color: colors.muted,
             fontSize: 11.5,
             fontFeatures: tabularFigures,
           ),
@@ -95,8 +101,8 @@ class WeaponStatsLine extends StatelessWidget {
         if (weapon.secondary case final secondary?)
           Text(
             '${statTitle(secondary.stat)} ${statText(secondary)}',
-            style: const TextStyle(
-              color: lightText,
+            style: TextStyle(
+              color: colors.primaryText,
               fontSize: 11.5,
               fontFeatures: tabularFigures,
             ),
@@ -122,10 +128,18 @@ class WeaponHoverPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tooltip(
-    textStyle: const TextStyle(color: lightText, fontSize: 12, height: 1.4),
+    textStyle: TextStyle(
+      color: context.colors.primaryText,
+      fontSize: 12,
+      height: 1.4,
+    ),
     richMessage: WidgetSpan(
       child: DefaultTextStyle(
-        style: const TextStyle(color: lightText, fontSize: 12, height: 1.4),
+        style: TextStyle(
+          color: context.colors.primaryText,
+          fontSize: 12,
+          height: 1.4,
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 330),
           child: Column(
@@ -142,7 +156,7 @@ class WeaponHoverPreview extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 weapon.type,
-                style: const TextStyle(color: muted, fontSize: 11),
+                style: TextStyle(color: context.colors.muted, fontSize: 11),
               ),
               const SizedBox(height: 2),
               WeaponStatsLine(weapon: weapon),
@@ -150,15 +164,18 @@ class WeaponHoverPreview extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   '${skill.name} · 谐振 1 阶',
-                  style: const TextStyle(
-                    color: accent,
+                  style: TextStyle(
+                    color: context.colors.accent,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   skill.description,
-                  style: const TextStyle(color: lightText, fontSize: 12),
+                  style: TextStyle(
+                    color: context.colors.primaryText,
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ],
@@ -170,18 +187,6 @@ class WeaponHoverPreview extends StatelessWidget {
     margin: const EdgeInsets.all(8),
     padding: const EdgeInsets.all(11),
     verticalOffset: 20,
-    decoration: BoxDecoration(
-      color: panelElevated,
-      border: Border.all(color: lineStrong),
-      borderRadius: BorderRadius.circular(9),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.55),
-          blurRadius: 14,
-          offset: const Offset(0, 6),
-        ),
-      ],
-    ),
     excludeFromSemantics: true,
     ignorePointer: true,
     child: child,

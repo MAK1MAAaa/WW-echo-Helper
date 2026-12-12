@@ -209,14 +209,19 @@ class _EchoAttributeFields extends StatelessWidget {
     return rule == null ? StatWeightTier.none : subStatWeightTier(rule, stat);
   }
 
-  Widget _subRow(int index, _SubFieldValue value, Set<String> used) {
+  Widget _subRow(
+    BuildContext context,
+    int index,
+    _SubFieldValue value,
+    Set<String> used,
+  ) {
     const emptyValue = -1.0;
     final currentStat = value.stat;
     final tiers = substatRolls[currentStat] ?? const <RollTier>[];
     final tier = currentStat == null
         ? StatWeightTier.none
         : _subTier(currentStat);
-    final tierStyle = statTierStyle(tier);
+    final tierStyle = context.colors.statTierStyle(tier);
     void select(double number) => _replaceSub(index, (
       stat: currentStat,
       value: number == emptyValue ? null : number,
@@ -254,14 +259,16 @@ class _EchoAttributeFields extends StatelessWidget {
               margin: const EdgeInsets.only(right: 6),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: tierStyle?.bg ?? fieldColor,
-                border: Border.all(color: tierStyle?.border ?? lineColor),
+                color: tierStyle?.bg ?? context.colors.fieldColor,
+                border: Border.all(
+                  color: tierStyle?.border ?? context.colors.lineColor,
+                ),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
                 '+${(index + 1) * 5}',
                 style: TextStyle(
-                  color: tierStyle?.fg ?? muted,
+                  color: tierStyle?.fg ?? context.colors.muted,
                   fontSize: 11,
                   fontWeight: tierStyle != null
                       ? FontWeight.w700
@@ -329,7 +336,7 @@ class _EchoAttributeFields extends StatelessWidget {
     final used = {for (final row in sub) ?row.stat};
     final primaryTier = _mainTier(primary ?? '');
     final secondaryTier = _mainTier(secondary?.stat ?? '');
-    final secondaryStyle = statTierStyle(secondaryTier);
+    final secondaryStyle = context.colors.statTierStyle(secondaryTier);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -377,8 +384,10 @@ class _EchoAttributeFields extends StatelessWidget {
               decoration: BoxDecoration(
                 color: secondaryStyle != null
                     ? secondaryStyle.bg.withValues(alpha: 0.72)
-                    : fieldColor,
-                border: Border.all(color: secondaryStyle?.border ?? lineColor),
+                    : context.colors.fieldColor,
+                border: Border.all(
+                  color: secondaryStyle?.border ?? context.colors.lineColor,
+                ),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(
@@ -390,7 +399,7 @@ class _EchoAttributeFields extends StatelessWidget {
                           : '${statTitle(secondary.stat)} ${statText(secondary)}',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: secondaryStyle?.fg ?? lightText,
+                        color: secondaryStyle?.fg ?? context.colors.primaryText,
                         fontSize: 13,
                         fontWeight: secondaryStyle != null
                             ? FontWeight.w600
@@ -413,8 +422,8 @@ class _EchoAttributeFields extends StatelessWidget {
           builder: (context, constraints) {
             final count = Text(
               '${sub.where((row) => row.value != null).length} / 5',
-              style: const TextStyle(
-                color: muted,
+              style: TextStyle(
+                color: context.colors.muted,
                 fontSize: 12,
                 fontFeatures: tabularFigures,
               ),
@@ -448,14 +457,15 @@ class _EchoAttributeFields extends StatelessWidget {
             );
           },
         ),
-        for (final (index, value) in sub.indexed) _subRow(index, value, used),
+        for (final (index, value) in sub.indexed)
+          _subRow(context, index, value, used),
         if (sub.length < 5)
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
-              backgroundColor: panelElevated,
-              foregroundColor: lightText,
+              backgroundColor: context.colors.fieldColor,
+              foregroundColor: context.colors.accent,
               minimumSize: Size(0, sub.isEmpty ? 58 : 44),
-              side: const BorderSide(color: lineStrong),
+              side: BorderSide(color: context.colors.accentBorder),
             ),
             onPressed: () {
               if (allowIncomplete) {
@@ -470,7 +480,11 @@ class _EchoAttributeFields extends StatelessWidget {
                 (stat: stat, value: substatRolls[stat]!.first.value),
               ]);
             },
-            icon: const Icon(Icons.add_rounded, size: 18, color: accent),
+            icon: Icon(
+              Icons.add_rounded,
+              size: 18,
+              color: context.colors.accent,
+            ),
             label: const Text('添加副词条'),
           ),
       ],
@@ -831,8 +845,8 @@ class _EchoEditorState extends State<_EchoEditor> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: dangerText,
-              foregroundColor: const Color(0xFF2A0C0B),
+              backgroundColor: context.colors.dangerText,
+              foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('确认删除'),
@@ -859,7 +873,7 @@ class _EchoEditorState extends State<_EchoEditor> {
           widget.existing != null
               ? Icons.edit_outlined
               : Icons.add_box_outlined,
-          color: accent,
+          color: context.colors.accent,
           size: 21,
         ),
         const SizedBox(width: 9),
@@ -880,9 +894,9 @@ class _EchoEditorState extends State<_EchoEditor> {
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 51),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    backgroundColor: accentSoftBg,
-                    foregroundColor: accent,
-                    side: const BorderSide(color: accentBorder),
+                    backgroundColor: context.colors.accentSoftBg,
+                    foregroundColor: context.colors.accent,
+                    side: BorderSide(color: context.colors.accentBorder),
                   ),
                   onPressed: _screenshotBusy
                       ? null
@@ -904,7 +918,7 @@ class _EchoEditorState extends State<_EchoEditor> {
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 51),
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      backgroundColor: panelElevated,
+                      backgroundColor: context.colors.fieldColor,
                     ),
                     onPressed: _screenshotBusy
                         ? null
@@ -925,7 +939,10 @@ class _EchoEditorState extends State<_EchoEditor> {
                         _screenshotLevel == null
                             ? '强化等级待确认'
                             : '强化等级 +$_screenshotLevel',
-                        style: const TextStyle(color: muted, fontSize: 12),
+                        style: TextStyle(
+                          color: context.colors.muted,
+                          fontSize: 12,
+                        ),
                       ),
                       if (_screenshotLevel != 25)
                         TextButton(
@@ -944,7 +961,10 @@ class _EchoEditorState extends State<_EchoEditor> {
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(
                       error,
-                      style: const TextStyle(color: dangerText, fontSize: 12),
+                      style: TextStyle(
+                        color: context.colors.dangerText,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 ),
@@ -1017,7 +1037,9 @@ class _EchoEditorState extends State<_EchoEditor> {
     actions: [
       if (widget.existing != null)
         TextButton(
-          style: TextButton.styleFrom(foregroundColor: dangerText),
+          style: TextButton.styleFrom(
+            foregroundColor: context.colors.dangerText,
+          ),
           onPressed: _remove,
           child: const Text('删除声骸'),
         ),

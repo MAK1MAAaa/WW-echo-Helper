@@ -155,8 +155,8 @@ class _EchoCatalogPickerState extends State<_EchoCatalogPicker> {
                               ? null
                               : Text(
                                   setNames.join(' · '),
-                                  style: const TextStyle(
-                                    color: muted,
+                                  style: TextStyle(
+                                    color: context.colors.muted,
                                     fontSize: 11.5,
                                   ),
                                 ),

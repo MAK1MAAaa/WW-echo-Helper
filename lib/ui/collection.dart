@@ -167,18 +167,25 @@ class CollectionPage extends StatelessWidget {
                   ),
                   margin: const EdgeInsets.only(bottom: 10),
                   decoration: BoxDecoration(
-                    color: fieldColor,
-                    border: Border.all(color: lineColor),
+                    color: context.colors.fieldColor,
+                    border: Border.all(color: context.colors.lineColor),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline, size: 15, color: accent),
+                      Icon(
+                        Icons.info_outline,
+                        size: 15,
+                        color: context.colors.accent,
+                      ),
                       const SizedBox(width: 7),
                       Expanded(
                         child: Text(
                           '本槽位可用 COST 上限 $remainingCost · 评分基于 ${character.name}（${preset.name}）',
-                          style: const TextStyle(color: muted, fontSize: 12),
+                          style: TextStyle(
+                            color: context.colors.muted,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                     ],
@@ -221,6 +228,7 @@ class CollectionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final loadout = _loadoutFor(library, character.id, preset.file);
     final slotIds = loadout?.slots ?? List<String?>.filled(5, null);
     final weaponType = weapons.characterTypes[character.id];
@@ -253,7 +261,7 @@ class CollectionPage extends StatelessWidget {
     final weaponButton = OutlinedButton(
       key: const ValueKey('loadout-weapon-picker'),
       style: OutlinedButton.styleFrom(
-        backgroundColor: fieldColor,
+        backgroundColor: colors.fieldColor,
         minimumSize: const Size(0, 47),
       ),
       onPressed: !canEdit || (weaponType == null && loadout?.weaponId == null)
@@ -267,7 +275,7 @@ class CollectionPage extends StatelessWidget {
                 : WeaponName(weapon: weapon, signatureOwner: signatureOwner),
           ),
           const SizedBox(width: 6),
-          const Icon(Icons.swap_horiz, size: 18, color: muted),
+          Icon(Icons.swap_horiz, size: 18, color: colors.muted),
         ],
       ),
     );
@@ -287,7 +295,7 @@ class CollectionPage extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               weaponType == null ? '武器' : '武器 · $weaponType',
-              style: const TextStyle(color: muted, fontSize: 12.5),
+              style: TextStyle(color: colors.muted, fontSize: 12.5),
             ),
             const SizedBox(height: 7),
             if (weapon == null)
@@ -491,30 +499,15 @@ class _RenderStretchBottomColumn extends RenderBox
       width: constraints.maxWidth,
     );
     top.layout(widthConstraints, parentUsesSize: true);
-    final bottomNatural = bottom.getDryLayout(widthConstraints).height;
-    final naturalTotal = top.size.height + _gap + bottomNatural;
-    final targetTotal = constraints.hasBoundedHeight
-        ? math.max(constraints.maxHeight, naturalTotal)
-        : naturalTotal;
-    final bottomHeight = math.max(
-      bottomNatural,
-      targetTotal - top.size.height - _gap,
-    );
+    final bottomStart = top.size.height + _gap;
     bottom.layout(
-      BoxConstraints.tightFor(
-        width: constraints.maxWidth,
-        height: bottomHeight,
-      ),
+      constraints.deflate(EdgeInsets.only(top: bottomStart)),
       parentUsesSize: true,
     );
     (top.parentData! as _BoxParentData).offset = Offset.zero;
-    (bottom.parentData! as _BoxParentData).offset = Offset(
-      0,
-      top.size.height + _gap,
-    );
-    size = Size(
-      constraints.maxWidth,
-      top.size.height + _gap + bottom.size.height,
+    (bottom.parentData! as _BoxParentData).offset = Offset(0, bottomStart);
+    size = constraints.constrain(
+      Size(constraints.maxWidth, bottomStart + bottom.size.height),
     );
   }
 
@@ -592,7 +585,7 @@ class _RenderEqualHeightRow extends RenderBox
     final rightH = right
         .getDryLayout(BoxConstraints.tightFor(width: rightWidth))
         .height;
-    return Size(constraints.maxWidth, math.max(leftH, rightH).ceilToDouble());
+    return Size(constraints.maxWidth, math.max(leftH, rightH));
   }
 
   @override
@@ -600,17 +593,19 @@ class _RenderEqualHeightRow extends RenderBox
     final left = firstChild!;
     final right = lastChild!;
     final rightWidth = math.max(0.0, constraints.maxWidth - _leftWidth - _gap);
-    final leftH = left
-        .getDryLayout(BoxConstraints.tightFor(width: _leftWidth))
-        .height;
     final rightH = right
         .getDryLayout(BoxConstraints.tightFor(width: rightWidth))
         .height;
-    final height = math.max(leftH, rightH).ceilToDouble();
+    // 用卡片网格给出最小高度，左栏允许因字体取整或更换武器而继续增高。
     left.layout(
-      BoxConstraints.tightFor(width: _leftWidth, height: height),
+      BoxConstraints(
+        minWidth: _leftWidth,
+        maxWidth: _leftWidth,
+        minHeight: rightH,
+      ),
       parentUsesSize: true,
     );
+    final height = left.size.height;
     right.layout(
       BoxConstraints.tightFor(width: rightWidth, height: height),
       parentUsesSize: true,
@@ -797,28 +792,29 @@ class _LoadoutTotal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final average = equippedCount == 0 ? 0.0 : total.score / equippedCount;
     final nextHint = _nextGradeHint(total, gradeThresholds);
     final totalRatio = (total.score / 250).clamp(0.0, 1.0);
     return _LoadoutCard(
       key: const ValueKey('loadout-summary-card'),
-      color: panelElevated,
-      borderColor: accentBorder,
-      gradient: const LinearGradient(
+      color: colors.panelElevated,
+      borderColor: colors.accentBorder,
+      gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xFF2C271F), panelColor],
+        colors: [colors.accentSoftBg, colors.panelColor],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   '角色总分',
                   style: TextStyle(
-                    color: lightText,
+                    color: colors.primaryText,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
@@ -843,8 +839,8 @@ class _LoadoutTotal extends StatelessWidget {
                         alignment: Alignment.centerLeft,
                         child: Text(
                           total.score.toStringAsFixed(2),
-                          style: const TextStyle(
-                            color: accent,
+                          style: TextStyle(
+                            color: colors.accent,
                             fontSize: 31,
                             fontWeight: FontWeight.w700,
                             height: 1.05,
@@ -854,9 +850,9 @@ class _LoadoutTotal extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 5),
-                    const Text(
+                    Text(
                       '/ 250',
-                      style: TextStyle(color: muted, fontSize: 11.5),
+                      style: TextStyle(color: colors.muted, fontSize: 11.5),
                     ),
                   ],
                 ),
@@ -864,8 +860,8 @@ class _LoadoutTotal extends StatelessWidget {
                 LinearProgressIndicator(
                   value: totalRatio,
                   minHeight: 4,
-                  color: accent,
-                  backgroundColor: lineStrong,
+                  color: colors.accent,
+                  backgroundColor: colors.lineColor,
                   borderRadius: BorderRadius.circular(3),
                 ),
                 const SizedBox(height: 4),
@@ -873,8 +869,8 @@ class _LoadoutTotal extends StatelessWidget {
                   nextHint,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: muted,
+                  style: TextStyle(
+                    color: colors.muted,
                     fontSize: 10.5,
                     fontFeatures: tabularFigures,
                   ),
@@ -885,12 +881,12 @@ class _LoadoutTotal extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              const Text('槽位构成', style: TextStyle(color: muted, fontSize: 11)),
+              Text('槽位构成', style: TextStyle(color: colors.muted, fontSize: 11)),
               const Spacer(),
               Text(
                 '均分 ${average.toStringAsFixed(1)}',
-                style: const TextStyle(
-                  color: lightText,
+                style: TextStyle(
+                  color: colors.primaryText,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                   fontFeatures: tabularFigures,
@@ -936,18 +932,19 @@ class _SlotBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final entry = score;
     final ratio = entry == null ? 0.0 : (entry.score / 50).clamp(0.0, 1.0);
     final gradeColor = entry == null
         ? null
-        : GradeChip.paletteFor(entry.grade).fg;
+        : colors.gradePalette(entry.grade).fg;
     final points = entry?.score.toStringAsFixed(2);
-    // 液面线可能穿过标签，描边让文字边缘仍落在深色背景上。
-    const labelOutline = [
-      Shadow(color: fieldColor, offset: Offset(-1, 0)),
-      Shadow(color: fieldColor, offset: Offset(1, 0)),
-      Shadow(color: fieldColor, offset: Offset(0, -1)),
-      Shadow(color: fieldColor, offset: Offset(0, 1)),
+    // 柱顶线可能穿过标签，用与柱底相同的描边隔开文字和线条。
+    final labelOutline = [
+      Shadow(color: colors.fieldColor, offset: const Offset(-1, 0)),
+      Shadow(color: colors.fieldColor, offset: const Offset(1, 0)),
+      Shadow(color: colors.fieldColor, offset: const Offset(0, -1)),
+      Shadow(color: colors.fieldColor, offset: const Offset(0, 1)),
     ];
     return Tooltip(
       message: entry == null
@@ -964,9 +961,9 @@ class _SlotBar extends StatelessWidget {
                 margin: const EdgeInsets.symmetric(horizontal: 2),
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: fieldColor,
+                  color: colors.fieldColor,
                   border: Border.all(
-                    color: entry == null ? lineColor : lineStrong,
+                    color: entry == null ? colors.lineColor : colors.lineStrong,
                   ),
                   borderRadius: BorderRadius.circular(4),
                 ),
@@ -1008,17 +1005,17 @@ class _SlotBar extends StatelessWidget {
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: entry == null
-                              ? const Text(
+                              ? Text(
                                   '—',
-                                  style: TextStyle(color: subtleText),
+                                  style: TextStyle(color: colors.subtleText),
                                 )
                               : Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
                                       points!,
-                                      style: const TextStyle(
-                                        color: lightText,
+                                      style: TextStyle(
+                                        color: colors.primaryText,
                                         fontSize: 10,
                                         fontWeight: FontWeight.w700,
                                         fontFeatures: tabularFigures,
@@ -1049,7 +1046,7 @@ class _SlotBar extends StatelessWidget {
             '${slotIndex + 1}',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: entry == null ? subtleText : muted,
+              color: entry == null ? colors.subtleText : colors.muted,
               fontSize: 10,
               fontFeatures: tabularFigures,
             ),
@@ -1080,13 +1077,13 @@ class _SummaryProgress extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(color: muted, fontSize: 11.5),
+              style: TextStyle(color: context.colors.muted, fontSize: 11.5),
             ),
           ),
           Text(
             valueText,
-            style: const TextStyle(
-              color: accent,
+            style: TextStyle(
+              color: context.colors.accent,
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
               fontFeatures: tabularFigures,
@@ -1098,8 +1095,8 @@ class _SummaryProgress extends StatelessWidget {
       LinearProgressIndicator(
         value: progress,
         minHeight: 3,
-        color: accent,
-        backgroundColor: const Color(0xFF232C3D),
+        color: context.colors.accent,
+        backgroundColor: context.colors.lineColor,
         borderRadius: BorderRadius.circular(2),
       ),
     ],
@@ -1137,6 +1134,7 @@ class _EchoSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final current = echo;
     final rating = score;
     final setName = setNames[current?.id];
@@ -1146,12 +1144,12 @@ class _EchoSlot extends StatelessWidget {
     );
     return _LoadoutCard(
       key: ValueKey('loadout-slot-card-$index'),
-      color: panelColor,
+      color: colors.panelColor,
       borderColor: sonataWarning != null
-          ? warningBorder
+          ? colors.warningBorder
           : current == null
-          ? lineColor
-          : lineStrong,
+          ? colors.lineColor
+          : colors.lineStrong,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1172,10 +1170,12 @@ class _EchoSlot extends StatelessWidget {
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: hasChoices
-                                    ? accentSoftBg
-                                    : panelElevated,
+                                    ? colors.accentSoftBg
+                                    : colors.panelInset,
                                 border: Border.all(
-                                  color: hasChoices ? accentBorder : lineStrong,
+                                  color: hasChoices
+                                      ? colors.accentBorder
+                                      : colors.lineStrong,
                                 ),
                                 borderRadius: BorderRadius.circular(10),
                               ),
@@ -1184,7 +1184,9 @@ class _EchoSlot extends StatelessWidget {
                                 child: Icon(
                                   Icons.add_rounded,
                                   size: 22,
-                                  color: hasChoices ? accent : subtleText,
+                                  color: hasChoices
+                                      ? colors.accent
+                                      : colors.subtleText,
                                 ),
                               ),
                             ),
@@ -1192,18 +1194,18 @@ class _EchoSlot extends StatelessWidget {
                           const SizedBox(height: 17),
                           Text(
                             '槽位 ${index + 1}',
-                            style: const TextStyle(
-                              color: lightText,
+                            style: TextStyle(
+                              color: colors.primaryText,
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
                           if (index == 0) ...[
                             const SizedBox(height: 3),
-                            const Text(
+                            Text(
                               '首位触发技能',
                               style: TextStyle(
-                                color: subtleText,
+                                color: colors.subtleText,
                                 fontSize: 10.5,
                               ),
                             ),
@@ -1231,8 +1233,8 @@ class _EchoSlot extends StatelessWidget {
                                     echoTitle(current),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: lightText,
+                                    style: TextStyle(
+                                      color: colors.primaryText,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
@@ -1252,8 +1254,8 @@ class _EchoSlot extends StatelessWidget {
                                     if (setName != null)
                                       Text(
                                         setName,
-                                        style: const TextStyle(
-                                          color: accent,
+                                        style: TextStyle(
+                                          color: colors.accent,
                                           fontSize: 11,
                                           fontWeight: FontWeight.w500,
                                         ),
@@ -1268,18 +1270,18 @@ class _EchoSlot extends StatelessWidget {
                                           vertical: 1,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: warningBg,
+                                          color: colors.warningBg,
                                           border: Border.all(
-                                            color: warningBorder,
+                                            color: colors.warningBorder,
                                           ),
                                           borderRadius: BorderRadius.circular(
                                             4,
                                           ),
                                         ),
-                                        child: const Text(
+                                        child: Text(
                                           '同种不计套装',
                                           style: TextStyle(
-                                            color: warningText,
+                                            color: colors.warningText,
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w600,
                                           ),
@@ -1298,8 +1300,8 @@ class _EchoSlot extends StatelessWidget {
                                         fit: BoxFit.scaleDown,
                                         child: Text(
                                           rating.score.toStringAsFixed(2),
-                                          style: const TextStyle(
-                                            color: lightText,
+                                          style: TextStyle(
+                                            color: colors.primaryText,
                                             fontSize: 19,
                                             fontWeight: FontWeight.w700,
                                             fontFeatures: tabularFigures,
@@ -1364,8 +1366,8 @@ class _EchoSlot extends StatelessWidget {
                   ),
                   padding: EdgeInsets.zero,
                   style: IconButton.styleFrom(
-                    foregroundColor: muted,
-                    side: const BorderSide(color: lineStrong),
+                    foregroundColor: colors.muted,
+                    side: BorderSide(color: colors.lineStrong),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -1385,7 +1387,7 @@ class _LoadoutCard extends StatelessWidget {
     required super.key,
     required this.color,
     required this.child,
-    this.borderColor = lineColor,
+    required this.borderColor,
     this.gradient,
   });
 
@@ -1397,6 +1399,8 @@ class _LoadoutCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: gradient == null ? color : Colors.transparent,
+    elevation: 2,
+    shadowColor: context.colors.panelShadow,
     shape: RoundedRectangleBorder(
       side: BorderSide(color: borderColor),
       borderRadius: BorderRadius.circular(13),

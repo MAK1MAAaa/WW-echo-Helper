@@ -55,13 +55,14 @@ Future<void> main() async {
     runApp(
       MaterialApp(
         title: '声骸助手',
-        theme: buildEchoTheme(),
+        theme: EchoPalette.light.buildTheme(),
         home: Scaffold(body: Center(child: Text('内置数据读取失败：$error'))),
       ),
     );
     return;
   }
   final store = LibraryStore(catalog);
+  final darkMode = await store.loadDarkMode();
   var library = Library.empty();
   String? loadError;
   try {
@@ -78,12 +79,13 @@ Future<void> main() async {
       loadoutEffects: loadoutEffects,
       store: store,
       initialLibrary: library,
+      initialDarkMode: darkMode,
       loadError: loadError,
     ),
   );
 }
 
-class EchoHelperApp extends StatelessWidget {
+class EchoHelperApp extends StatefulWidget {
   const EchoHelperApp({
     super.key,
     required this.catalog,
@@ -94,6 +96,7 @@ class EchoHelperApp extends StatelessWidget {
     required this.store,
     required this.initialLibrary,
     this.loadError,
+    this.initialDarkMode = false,
   });
 
   final EchoCatalog catalog;
@@ -104,21 +107,35 @@ class EchoHelperApp extends StatelessWidget {
   final LibraryStore store;
   final Library initialLibrary;
   final String? loadError;
+  final bool initialDarkMode;
+
+  @override
+  State<EchoHelperApp> createState() => _EchoHelperAppState();
+}
+
+class _EchoHelperAppState extends State<EchoHelperApp> {
+  late bool _darkMode = widget.initialDarkMode;
+  final _lightTheme = EchoPalette.light.buildTheme();
+  final _darkTheme = EchoPalette.dark.buildTheme();
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: '声骸助手',
     debugShowCheckedModeBanner: false,
-    theme: buildEchoTheme(),
+    theme: _lightTheme,
+    darkTheme: _darkTheme,
+    themeMode: _darkMode ? ThemeMode.dark : ThemeMode.light,
+    themeAnimationDuration: Duration.zero,
     home: _Home(
-      catalog: catalog,
-      encyclopedia: encyclopedia,
-      characterStats: characterStats,
-      weapons: weapons,
-      loadoutEffects: loadoutEffects,
-      store: store,
-      initialLibrary: initialLibrary,
-      loadError: loadError,
+      catalog: widget.catalog,
+      encyclopedia: widget.encyclopedia,
+      characterStats: widget.characterStats,
+      weapons: widget.weapons,
+      loadoutEffects: widget.loadoutEffects,
+      store: widget.store,
+      initialLibrary: widget.initialLibrary,
+      loadError: widget.loadError,
+      onThemeChanged: (dark) => setState(() => _darkMode = dark),
     ),
   );
 }
@@ -133,6 +150,7 @@ class _Home extends StatefulWidget {
     required this.store,
     required this.initialLibrary,
     required this.loadError,
+    required this.onThemeChanged,
   });
 
   final EchoCatalog catalog;
@@ -143,6 +161,8 @@ class _Home extends StatefulWidget {
   final LibraryStore store;
   final Library initialLibrary;
   final String? loadError;
+
+  final ValueChanged<bool> onThemeChanged;
 
   @override
   State<_Home> createState() => _HomeState();
@@ -184,6 +204,17 @@ class _HomeState extends State<_Home> {
 
   bool get _canEdit => !_busy && _loadError == null;
 
+  Future<void> _toggleTheme() async {
+    final dark = !context.colors.isDark;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    widget.onThemeChanged(dark);
+    try {
+      await widget.store.saveDarkMode(dark);
+    } catch (_) {
+      if (mounted) _notify('主题已切换，未能保存偏好。', error: true);
+    }
+  }
+
   void _notify(String message, {bool error = false}) {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -191,9 +222,15 @@ class _HomeState extends State<_Home> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          backgroundColor: error ? dangerBg : panelElevated,
+          backgroundColor: error
+              ? context.colors.dangerBg
+              : context.colors.panelElevated,
           shape: RoundedRectangleBorder(
-            side: BorderSide(color: error ? dangerBorder : lineStrong),
+            side: BorderSide(
+              color: error
+                  ? context.colors.dangerBorder
+                  : context.colors.lineStrong,
+            ),
             borderRadius: BorderRadius.circular(10),
           ),
           content: Row(
@@ -203,13 +240,19 @@ class _HomeState extends State<_Home> {
                     ? Icons.error_outline_rounded
                     : Icons.check_circle_outline_rounded,
                 size: 18,
-                color: error ? dangerText : positiveColor,
+                color: error
+                    ? context.colors.dangerText
+                    : context.colors.positiveColor,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   message,
-                  style: TextStyle(color: error ? dangerText : lightText),
+                  style: TextStyle(
+                    color: error
+                        ? context.colors.dangerText
+                        : context.colors.primaryText,
+                  ),
                 ),
               ),
             ],
@@ -345,8 +388,8 @@ class _HomeState extends State<_Home> {
               Container(
                 padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
-                  color: fieldColor,
-                  border: Border.all(color: lineColor),
+                  color: context.colors.fieldColor,
+                  border: Border.all(color: context.colors.lineColor),
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Column(
@@ -354,8 +397,8 @@ class _HomeState extends State<_Home> {
                   children: [
                     Text(
                       '文件包含 ${incoming.echoes.length} 件声骸和 ${incoming.loadouts.length} 份配装。',
-                      style: const TextStyle(
-                        color: lightText,
+                      style: TextStyle(
+                        color: context.colors.primaryText,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -363,23 +406,29 @@ class _HomeState extends State<_Home> {
                       const SizedBox(height: 4),
                       Text(
                         '背包余量 ${stock.experience ?? '—'} 经验 · ${stock.tuners ?? '—'} 调谐器',
-                        style: const TextStyle(color: muted, fontSize: 12),
+                        style: TextStyle(
+                          color: context.colors.muted,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                     if (mode != null) ...[
                       const SizedBox(height: 2),
                       Text(
                         '资源倾向 ${resourceModeLabel(mode)}',
-                        style: const TextStyle(color: accent, fontSize: 12),
+                        style: TextStyle(
+                          color: context.colors.accent,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                   ],
                 ),
               ),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 '合并时同 ID 声骸、同角色预设配装及文件中提供的资源设置以导入文件为准。替换会覆盖本地档案。',
-                style: TextStyle(color: muted, fontSize: 12),
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
             ],
           ),
@@ -424,8 +473,8 @@ class _HomeState extends State<_Home> {
   }
 
   Widget _header() => Material(
-    color: headerColor,
-    shape: const Border(bottom: BorderSide(color: lineColor)),
+    color: context.colors.headerColor,
+    shape: Border(bottom: BorderSide(color: context.colors.lineColor)),
     child: Center(
       child: Container(
         constraints: const BoxConstraints(maxWidth: 1264),
@@ -439,12 +488,19 @@ class _HomeState extends State<_Home> {
               ('角色配装', Icons.person_outline_rounded),
               ('声骸仓库', Icons.inventory_2_outlined),
             ];
-            const brand = Row(
+            final iconOnlyFiles = narrow
+                ? constraints.maxWidth < 400
+                : constraints.maxWidth < 880;
+            final colors = context.colors;
+            final brand = Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CustomPaint(size: Size.square(34), painter: _EchoMark()),
-                SizedBox(width: 11),
-                Text(
+                CustomPaint(
+                  size: const Size.square(34),
+                  painter: _EchoMark(colors.accent),
+                ),
+                const SizedBox(width: 11),
+                const Text(
                   '声骸助手',
                   style: TextStyle(
                     fontSize: 18,
@@ -463,7 +519,9 @@ class _HomeState extends State<_Home> {
                       selected: index == _tab,
                       child: TextButton(
                         style: TextButton.styleFrom(
-                          foregroundColor: index == _tab ? accent : muted,
+                          foregroundColor: index == _tab
+                              ? colors.accent
+                              : colors.muted,
                           padding: EdgeInsets.zero,
                           minimumSize: Size(0, narrow ? 46 : 66),
                           shape: const RoundedRectangleBorder(),
@@ -477,7 +535,7 @@ class _HomeState extends State<_Home> {
                               bottom: BorderSide(
                                 width: 2,
                                 color: index == _tab
-                                    ? accent
+                                    ? colors.accent
                                     : Colors.transparent,
                               ),
                             ),
@@ -513,7 +571,7 @@ class _HomeState extends State<_Home> {
               String label,
               IconData icon,
               VoidCallback? action,
-            ) => compact
+            ) => iconOnlyFiles
                 ? IconButton(
                     tooltip: label,
                     onPressed: action,
@@ -523,7 +581,7 @@ class _HomeState extends State<_Home> {
                     onPressed: action,
                     style: OutlinedButton.styleFrom(
                       side: BorderSide.none,
-                      foregroundColor: muted,
+                      foregroundColor: colors.muted,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
                     icon: Icon(icon, size: 17),
@@ -548,6 +606,26 @@ class _HomeState extends State<_Home> {
                   '导出 JSON',
                   Icons.file_download_outlined,
                   _canEdit ? _export : null,
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  key: const ValueKey('theme-toggle'),
+                  tooltip: colors.isDark ? '切换到浅色模式' : '切换到深色模式',
+                  onPressed: _toggleTheme,
+                  style: IconButton.styleFrom(
+                    backgroundColor: colors.accentSoftBg,
+                    foregroundColor: colors.accent,
+                    minimumSize: const Size.square(42),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: Icon(
+                    colors.isDark
+                        ? Icons.light_mode_outlined
+                        : Icons.dark_mode_outlined,
+                    size: 19,
+                  ),
                 ),
               ],
             );
@@ -576,7 +654,7 @@ class _HomeState extends State<_Home> {
             }
             return Row(
               children: [
-                const Expanded(child: brand),
+                Expanded(child: brand),
                 SizedBox(width: 368, child: navigation),
                 Expanded(
                   child: Align(
@@ -604,24 +682,24 @@ class _HomeState extends State<_Home> {
           children: [
             if (_loadError case final error?) ...[
               Panel(
-                tint: warningBg,
-                borderColor: warningBorder,
+                tint: context.colors.warningBg,
+                borderColor: context.colors.warningBorder,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 10,
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.warning_amber_rounded,
-                      color: warningText,
+                      color: context.colors.warningText,
                       size: 18,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         '本地档案读取失败，可通过 JSON 恢复。$error',
-                        style: const TextStyle(color: warningText),
+                        style: TextStyle(color: context.colors.warningText),
                       ),
                     ),
                   ],
@@ -724,14 +802,16 @@ class _HomeState extends State<_Home> {
 }
 
 class _EchoMark extends CustomPainter {
-  const _EchoMark();
+  const _EchoMark(this.color);
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     canvas.translate(center.dx, center.dy);
     final line = Paint()
-      ..color = accent
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.7
       ..strokeCap = StrokeCap.round;
@@ -751,5 +831,5 @@ class _EchoMark extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_EchoMark oldDelegate) => false;
+  bool shouldRepaint(_EchoMark oldDelegate) => color != oldDelegate.color;
 }

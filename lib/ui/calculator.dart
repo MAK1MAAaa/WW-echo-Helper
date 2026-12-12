@@ -391,6 +391,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
   );
 
   Widget _settings(List<_Comparison?> selected) {
+    final colors = context.colors;
     final threshold = _threshold(selected);
     final automatic = _automatic;
     return Column(
@@ -475,9 +476,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Text(
+                  Text(
                     '资源倾向',
-                    style: TextStyle(color: muted, fontSize: 12.5),
+                    style: TextStyle(color: colors.muted, fontSize: 12.5),
                   ),
                   for (final mode in [
                     'auto',
@@ -493,8 +494,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
                     ),
                   Text(
                     '1 调谐器 ≈ ${amountText(_mode == 'auto' ? tunerExperienceRate : resourceChoices.firstWhere((item) => item.id == _mode).tunerWeight)} 经验',
-                    style: const TextStyle(
-                      color: muted,
+                    style: TextStyle(
+                      color: colors.muted,
                       fontSize: 11,
                       fontFeatures: tabularFigures,
                     ),
@@ -560,6 +561,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
     _Comparison? reference,
     double? probability,
   ) {
+    final colors = context.colors;
     final number = index + 1;
     final pickerKey = ValueKey('stop-reference-picker-$index');
     if (reference == null) {
@@ -581,7 +583,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
             Expanded(
               child: Text(
                 '参考声骸 $number',
-                style: const TextStyle(color: muted, fontSize: 12),
+                style: TextStyle(color: colors.muted, fontSize: 12),
               ),
             ),
             IconButton(
@@ -616,11 +618,11 @@ class _CalculatorPageState extends State<CalculatorPage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('拉满后超过', style: TextStyle(color: muted, fontSize: 11)),
+            Text('拉满后超过', style: TextStyle(color: colors.muted, fontSize: 11)),
             Text(
               probability == null ? '—' : _probability(probability),
-              style: const TextStyle(
-                color: accent,
+              style: TextStyle(
+                color: colors.accent,
                 fontWeight: FontWeight.w700,
                 fontFeatures: tabularFigures,
               ),
@@ -632,6 +634,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
   }
 
   Widget _comparisons(List<_Comparison?> selected) {
+    final colors = context.colors;
     final probabilities = _analysis?.probabilities;
     final count = selected.whereType<_Comparison>().length;
     return Panel(
@@ -661,13 +664,17 @@ class _CalculatorPageState extends State<CalculatorPage> {
                                 ? Icons.check_box
                                 : Icons.check_box_outline_blank,
                             size: 16,
-                            color: _referenceTarget ? accent : muted,
+                            color: _referenceTarget
+                                ? colors.accent
+                                : colors.muted,
                           ),
                           const SizedBox(width: 4),
                           Text(
                             '用参考声骸作目标',
                             style: TextStyle(
-                              color: _referenceTarget ? lightText : muted,
+                              color: _referenceTarget
+                                  ? colors.primaryText
+                                  : colors.muted,
                               fontSize: 11.5,
                             ),
                           ),
@@ -677,14 +684,18 @@ class _CalculatorPageState extends State<CalculatorPage> {
                   ),
           ),
           if (widget.library.echoes.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.inventory_2_outlined, color: subtleText, size: 18),
-                  SizedBox(width: 8),
-                  Text('声骸库为空', style: TextStyle(color: muted)),
+                  Icon(
+                    Icons.inventory_2_outlined,
+                    color: colors.subtleText,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Text('声骸库为空', style: TextStyle(color: colors.muted)),
                 ],
               ),
             )
@@ -711,7 +722,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
                   probabilities == null
                       ? '—'
                       : _probability(probabilities.reduce(math.min)),
-                  style: const TextStyle(color: accent),
+                  style: TextStyle(color: colors.accent),
                 ),
               ],
             ),
@@ -740,7 +751,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
           ],
           if (_analysis?.comparisonError case final error?) ...[
             const SizedBox(height: 6),
-            Text(error, style: const TextStyle(color: warningText)),
+            Text(error, style: TextStyle(color: colors.warningText)),
           ],
         ],
       ),
@@ -799,25 +810,32 @@ class _ValueBox extends StatelessWidget {
   final bool highlighted;
 
   @override
-  Widget build(BuildContext context) => Container(
-    height: 39,
-    alignment: Alignment.centerLeft,
-    padding: const EdgeInsets.symmetric(horizontal: 10),
-    decoration: BoxDecoration(
-      color: highlighted ? accentSoftBg.withValues(alpha: 0.65) : fieldColor,
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: highlighted ? accentBorder : lineColor),
-    ),
-    child: Text(
-      text,
-      style: TextStyle(
-        color: highlighted ? accent : muted,
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        fontFeatures: tabularFigures,
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      height: 39,
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: highlighted
+            ? colors.accentSoftBg.withValues(alpha: 0.65)
+            : colors.fieldColor,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: highlighted ? colors.accentBorder : colors.lineColor,
+        ),
       ),
-    ),
-  );
+      child: Text(
+        text,
+        style: TextStyle(
+          color: highlighted ? colors.accent : colors.muted,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          fontFeatures: tabularFigures,
+        ),
+      ),
+    );
+  }
 }
 
 class _Metric extends StatelessWidget {
@@ -829,7 +847,10 @@ class _Metric extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Text(label, style: const TextStyle(color: muted, fontSize: 12.5)),
+      Text(
+        label,
+        style: TextStyle(color: context.colors.muted, fontSize: 12.5),
+      ),
       const SizedBox(height: 4),
       FittedBox(
         fit: BoxFit.scaleDown,
@@ -856,9 +877,14 @@ class _ScoreDial extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final goal = target;
+    final colors = context.colors;
     final validGoal = goal != null && goal >= 0 && goal <= 50;
     return CustomPaint(
-      painter: _ScoreScale(current.score / 50, validGoal ? goal / 50 : null),
+      painter: _ScoreScale(
+        current.score / 50,
+        validGoal ? goal / 50 : null,
+        colors,
+      ),
       child: SizedBox(
         height: 182,
         child: Center(
@@ -873,9 +899,9 @@ class _ScoreDial extends StatelessWidget {
                     message: validGoal
                         ? '主词条按满级计算 · 菱形标记目标分 ${numericText(goal)}'
                         : '主词条按满级计算',
-                    child: const Text(
+                    child: Text(
                       '当前评分',
-                      style: TextStyle(color: muted, fontSize: 13),
+                      style: TextStyle(color: colors.muted, fontSize: 13),
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -895,9 +921,9 @@ class _ScoreDial extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 5),
-                      const Text(
+                      Text(
                         '/ 50',
-                        style: TextStyle(color: muted, fontSize: 13),
+                        style: TextStyle(color: colors.muted, fontSize: 13),
                       ),
                     ],
                   ),
@@ -914,7 +940,9 @@ class _ScoreDial extends StatelessWidget {
 }
 
 class _ScoreScale extends CustomPainter {
-  const _ScoreScale(this.progress, this.target);
+  const _ScoreScale(this.progress, this.target, this.colors);
+
+  final EchoPalette colors;
 
   final double progress;
   final double? target;
@@ -927,11 +955,14 @@ class _ScoreScale extends CustomPainter {
     final radius = math.min(size.width / 2 - 16, size.height * .5);
     final track = Rect.fromCircle(center: center, radius: radius);
     final halo = Rect.fromCircle(center: center, radius: radius * 1.12);
+    final glow = colors.isDark
+        ? colors.accent.withValues(alpha: .09)
+        : colors.accentSoftBg;
     canvas.drawRect(
       halo,
       Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0x17F1CF8D), Color(0x00F1CF8D)],
+        ..shader = RadialGradient(
+          colors: [glow, glow.withValues(alpha: 0)],
           radius: .5,
         ).createShader(halo),
     );
@@ -939,12 +970,21 @@ class _ScoreScale extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 6
-      ..color = lineStrong;
+      ..color = colors.lineStrong;
     canvas.drawArc(track, start, sweep, false, stroke);
     final fraction = progress.clamp(0.0, 1.0);
     if (fraction > 0) {
-      stroke.color = accent;
+      // 渐变接缝放在仪表底部的缺口，避免圆形端点沾到末端颜色。
+      stroke.shader = SweepGradient(
+        startAngle: start - math.pi / 2,
+        endAngle: start + sweep - math.pi / 2,
+        transform: const GradientRotation(math.pi / 2),
+        colors: colors.isDark
+            ? [const Color(0xFFECA45D), colors.accent, const Color(0xFFFFEAC0)]
+            : [const Color(0xFF379AED), colors.accent, const Color(0xFF443CDC)],
+      ).createShader(track);
       canvas.drawArc(track, start, sweep * fraction, false, stroke);
+      stroke.shader = null;
     }
     final sideWidth = center.dx - radius - 26;
     if (sideWidth > 32) {
@@ -956,7 +996,7 @@ class _ScoreScale extends CustomPainter {
         final strength = math.pow(math.sin(t * math.pi), 2);
         final amplitude =
             1 + strength * (6 + 14 * math.sin(5 * math.pi * t).abs());
-        wave.color = accent.withValues(alpha: .06 + strength * .21);
+        wave.color = colors.accent.withValues(alpha: .08 + strength * .29);
         for (final dx in [x, size.width - x]) {
           canvas.drawLine(
             Offset(dx, center.dy - amplitude),
@@ -974,8 +1014,8 @@ class _ScoreScale extends CustomPainter {
       stroke
         ..strokeWidth = major ? 1.7 : 1
         ..color = position <= fraction
-            ? accent
-            : (major ? subtleText : lineStrong);
+            ? colors.accent
+            : (major ? colors.subtleText : colors.lineStrong);
       canvas.drawLine(
         center + Offset.fromDirection(angle, radius + 8),
         center + Offset.fromDirection(angle, radius + (major ? 15 : 11)),
@@ -990,11 +1030,11 @@ class _ScoreScale extends CustomPainter {
       canvas.translate(radius, 0);
       canvas.rotate(math.pi / 4);
       final marker = Rect.fromCenter(center: Offset.zero, width: 9, height: 9);
-      canvas.drawRect(marker, Paint()..color = lightText);
+      canvas.drawRect(marker, Paint()..color = colors.primaryText);
       canvas.drawRect(
         marker,
         stroke
-          ..color = panelColor
+          ..color = colors.panelColor
           ..strokeWidth = 1.5,
       );
       canvas.restore();
@@ -1003,7 +1043,9 @@ class _ScoreScale extends CustomPainter {
 
   @override
   bool shouldRepaint(_ScoreScale oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.target != target;
+      oldDelegate.progress != progress ||
+      oldDelegate.target != target ||
+      oldDelegate.colors != colors;
 }
 
 class _ResultPanel extends StatelessWidget {
@@ -1034,6 +1076,7 @@ class _ResultPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final outcome = result;
+    final colors = context.colors;
     final stock = inventory;
     final missing = <String>[];
     if (outcome != null && outcome.action == 'continue' && stock != null) {
@@ -1058,14 +1101,14 @@ class _ResultPanel extends StatelessWidget {
     final statusIcon = caution
         ? Icons.warning_amber_rounded
         : Icons.check_circle_outline_rounded;
-    final statusColor = caution ? warningText : positiveColor;
+    final statusColor = caution ? colors.warningText : colors.positiveColor;
     final probColor = outcome == null
-        ? muted
+        ? colors.muted
         : outcome.probability >= 0.5
-        ? positiveColor
+        ? colors.positiveColor
         : outcome.probability >= 0.2
-        ? accent
-        : warningText;
+        ? colors.accent
+        : colors.warningText;
     final showNotice = outcome != null || error != null;
     return Panel(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
@@ -1079,9 +1122,9 @@ class _ResultPanel extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (!showNotice && !running) ...[
-                  const Text(
+                  Text(
                     '待应用计算',
-                    style: TextStyle(color: muted, fontSize: 12),
+                    style: TextStyle(color: colors.muted, fontSize: 12),
                   ),
                   const SizedBox(width: 12),
                 ],
@@ -1105,7 +1148,7 @@ class _ResultPanel extends StatelessWidget {
                 child: _Metric(
                   '最终最高分',
                   outcome?.bestPossibleScore.toStringAsFixed(2) ?? '—',
-                  color: outcome == null ? muted : lightText,
+                  color: outcome == null ? colors.muted : colors.primaryText,
                 ),
               ),
             ],
@@ -1115,10 +1158,10 @@ class _ResultPanel extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: caution ? warningBg : positiveBg,
+                color: caution ? colors.warningBg : colors.positiveBg,
                 borderRadius: BorderRadius.circular(9),
                 border: Border.all(
-                  color: caution ? warningBorder : positiveBorder,
+                  color: caution ? colors.warningBorder : colors.positiveBorder,
                 ),
               ),
               child: Row(
@@ -1141,8 +1184,8 @@ class _ResultPanel extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             reason,
-                            style: const TextStyle(
-                              color: lightText,
+                            style: TextStyle(
+                              color: colors.primaryText,
                               fontSize: 11.5,
                             ),
                           ),
@@ -1157,9 +1200,19 @@ class _ResultPanel extends StatelessWidget {
           if (outcome != null) ...[
             const SizedBox(height: 10),
             if (opened < 5)
-              _cost('下一条消耗', outcome.nextExperience, outcome.nextTuners),
+              _cost(
+                colors,
+                '下一条消耗',
+                outcome.nextExperience,
+                outcome.nextTuners,
+              ),
             if (stage > 0)
-              _cost('当前回收估算', outcome.recoverExperience, outcome.recoverTuners),
+              _cost(
+                colors,
+                '当前回收估算',
+                outcome.recoverExperience,
+                outcome.recoverTuners,
+              ),
           ],
           const SizedBox(height: 18),
           GridFields([
@@ -1193,24 +1246,24 @@ class _ResultPanel extends StatelessWidget {
             dense: true,
             minTileHeight: 28,
             tilePadding: EdgeInsets.zero,
-            title: const Text(
+            title: Text(
               '模型假设',
-              style: TextStyle(color: muted, fontSize: 11.5),
+              style: TextStyle(color: colors.muted, fontSize: 11.5),
             ),
-            children: const [
+            children: [
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
                   '概率按当前胚子开完五条计算。词条类型无放回，各档位按库洛韩服公布的条件概率独立抽取。',
-                  style: TextStyle(color: muted, fontSize: 11.5),
+                  style: TextStyle(color: colors.muted, fontSize: 11.5),
                 ),
               ),
-              SizedBox(height: 4),
+              const SizedBox(height: 4),
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
                   '满级目标使用 +25 主词条。回收按 75% 经验、30% 调谐器估算，换胚子沿用角色、COST 和主词条。',
-                  style: TextStyle(color: muted, fontSize: 11.5),
+                  style: TextStyle(color: colors.muted, fontSize: 11.5),
                 ),
               ),
             ],
@@ -1220,16 +1273,16 @@ class _ResultPanel extends StatelessWidget {
     );
   }
 
-  Widget _cost(String label, num xp, num tuners) => Padding(
+  Widget _cost(EchoPalette colors, String label, num xp, num tuners) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 2),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(color: muted, fontSize: 11.5)),
+        Text(label, style: TextStyle(color: colors.muted, fontSize: 11.5)),
         Text(
           '${amountText(xp)} 经验 · ${amountText(tuners)} 调谐器',
-          style: const TextStyle(
-            color: lightText,
+          style: TextStyle(
+            color: colors.primaryText,
             fontSize: 11.5,
             fontFeatures: tabularFigures,
           ),

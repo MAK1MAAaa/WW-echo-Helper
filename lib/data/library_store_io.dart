@@ -16,6 +16,8 @@ const _jsonType = XTypeGroup(
   uniformTypeIdentifiers: ['public.json'],
 );
 const _exportName = 'ww-echo-helper.json';
+const _libraryName = 'library.json';
+const _themeName = 'theme.txt';
 
 class LibraryStore {
   LibraryStore(this.catalog, {Directory? directory, File? legacyFile})
@@ -28,7 +30,7 @@ class LibraryStore {
   final File? _legacyFile;
   Future<void> _pending = Future.value();
 
-  Future<File> _localFile() async {
+  Future<File> _localFile(String name) async {
     final directory =
         _directory ??
         Directory(
@@ -37,12 +39,26 @@ class LibraryStore {
             'ww_echo_helper',
           ),
         );
-    return File(path.join(directory.path, 'library.json'));
+    return File(path.join(directory.path, name));
   }
+
+  Future<bool> loadDarkMode() async {
+    await flush();
+    try {
+      final file = await _localFile(_themeName);
+      return await file.exists() && await file.readAsString() == 'dark';
+    } catch (_) {
+      // 主题偏好不可用不应阻止加载声骸档案。
+      return false;
+    }
+  }
+
+  Future<void> saveDarkMode(bool dark) =>
+      _saveLocal(_themeName, dark ? 'dark' : 'light');
 
   Future<Library> load() async {
     await flush();
-    final file = await _localFile();
+    final file = await _localFile(_libraryName);
     if (await file.exists())
       return Library.parse(await _readJsonText(file), catalog);
 
@@ -62,8 +78,12 @@ class LibraryStore {
 
   Future<void> save(Library library) async {
     final text = Library.parse(library.serialize(), catalog).serialize();
+    await _saveLocal(_libraryName, text);
+  }
+
+  Future<void> _saveLocal(String name, String text) async {
     final save = _pending.then((_) async {
-      final file = await _localFile();
+      final file = await _localFile(name);
       await file.parent.create(recursive: true);
       await _writeAtomically(file, text);
     });
@@ -148,7 +168,7 @@ Future<String> _readJsonText(File file) async {
 Future<void> _writeAtomically(File file, String text) async {
   final scratch = await file.parent.createTemp('.ww-echo-save-');
   try {
-    final temporary = File(path.join(scratch.path, 'library.json'));
+    final temporary = File(path.join(scratch.path, path.basename(file.path)));
     await temporary.writeAsString(text, flush: true);
     await temporary.rename(file.path);
   } finally {

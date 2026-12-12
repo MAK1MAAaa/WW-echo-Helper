@@ -9,6 +9,7 @@ import '../domain/scoring.dart';
 import 'library.dart';
 
 const _storageKey = 'ww-echo-helper.library';
+const _themeKey = 'ww-echo-helper.theme';
 const _exportName = 'ww-echo-helper.json';
 const _jsonType = XTypeGroup(
   label: 'JSON',
@@ -19,6 +20,9 @@ const _jsonType = XTypeGroup(
 @JS('window.localStorage')
 external _Storage get _localStorage;
 
+@JS('window.applyEchoTheme')
+external void _applyEchoTheme(bool dark);
+
 extension type _Storage(JSObject _) implements JSObject {
   external String? getItem(String key);
   external void setItem(String key, String value);
@@ -28,6 +32,19 @@ class LibraryStore {
   LibraryStore(this.catalog);
 
   final EchoCatalog catalog;
+
+  Future<bool> loadDarkMode() async {
+    try {
+      return _localStorage.getItem(_themeKey) == 'dark';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> saveDarkMode(bool dark) async {
+    _applyEchoTheme(dark);
+    _localStorage.setItem(_themeKey, dark ? 'dark' : 'light');
+  }
 
   Future<Library> load() async {
     final text = _localStorage.getItem(_storageKey);
