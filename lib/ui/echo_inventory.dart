@@ -165,12 +165,12 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
               height: 76,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: panelElevated,
-                border: Border.all(color: lineStrong),
+                color: context.colors.accentSoftBg,
+                border: Border.all(color: context.colors.accentBorder),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.inventory_2_outlined,
-                color: accent,
+                color: context.colors.accent,
                 size: 32,
               ),
             ),
@@ -199,7 +199,7 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: panelElevated,
+              color: context.colors.panelInset,
               borderRadius: BorderRadius.circular(10),
             ),
             child: GridFields([
@@ -267,7 +267,10 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
                   children: [
                     Text(
                       '评分 · ${widget.character.name} · ${widget.preset.name}',
-                      style: const TextStyle(color: muted, fontSize: 12),
+                      style: TextStyle(
+                        color: context.colors.muted,
+                        fontSize: 12,
+                      ),
                     ),
                     const StatTierLegend(),
                     if (widget.duplicateWarnings.isNotEmpty)
@@ -332,9 +335,13 @@ class _InventoryEmpty extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.inventory_2_outlined, color: subtleText, size: 26),
+          Icon(
+            Icons.inventory_2_outlined,
+            color: context.colors.subtleText,
+            size: 26,
+          ),
           const SizedBox(height: 6),
-          Text(message, style: const TextStyle(color: muted)),
+          Text(message, style: TextStyle(color: context.colors.muted)),
         ],
       ),
     ),

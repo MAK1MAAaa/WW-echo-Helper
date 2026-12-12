@@ -46,7 +46,7 @@ class CharacterFields extends StatelessWidget {
         child: OutlinedButton(
           key: characterKey,
           style: OutlinedButton.styleFrom(
-            backgroundColor: fieldColor,
+            backgroundColor: context.colors.fieldColor,
             padding: const EdgeInsets.symmetric(horizontal: 11),
           ),
           onPressed: () => _pickCharacter(context),
@@ -54,7 +54,7 @@ class CharacterFields extends StatelessWidget {
             children: [
               Icon(
                 elementIcon(character.attr),
-                color: elementColor(character.attr),
+                color: context.colors.elementColor(character.attr),
                 size: 17,
               ),
               const SizedBox(width: 8),
@@ -65,7 +65,7 @@ class CharacterFields extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              const Icon(Icons.search, size: 17, color: muted),
+              Icon(Icons.search, size: 17, color: context.colors.muted),
             ],
           ),
         ),
@@ -110,6 +110,7 @@ class _CharacterPickerState extends State<_CharacterPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final query = _search.text.trim().toLowerCase();
     final terms = query.split(RegExp(r'\s+'));
     final matches = [
@@ -195,9 +196,10 @@ class _CharacterPickerState extends State<_CharacterPicker> {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: elementBg(character.attr),
+                              color: colors.elementBg(character.attr),
                               border: Border.all(
-                                color: elementColor(character.attr)
+                                color: colors
+                                    .elementColor(character.attr)
                                     .withValues(alpha: 0.45),
                               ),
                               borderRadius: BorderRadius.circular(5),
@@ -205,7 +207,7 @@ class _CharacterPickerState extends State<_CharacterPicker> {
                             child: Text(
                               character.attr,
                               style: TextStyle(
-                                color: elementColor(character.attr),
+                                color: colors.elementColor(character.attr),
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),

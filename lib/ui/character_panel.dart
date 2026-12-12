@@ -76,6 +76,7 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final character = widget.character;
     final stats = widget.panel;
     final preview = stats == null
@@ -130,15 +131,15 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                     children: [
                       Icon(
                         elementIcon(character.attr),
-                        color: elementColor(character.attr),
+                        color: colors.elementColor(character.attr),
                         size: 17,
                       ),
                       const SizedBox(width: 7),
                       Flexible(
                         child: Text(
                           '${character.name} · ${character.attr}',
-                          style: const TextStyle(
-                            color: lightText,
+                          style: TextStyle(
+                            color: colors.primaryText,
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
@@ -175,17 +176,15 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
             ],
           ),
           if (stats == null)
-            const Text('暂无该角色的属性数据', style: TextStyle(color: muted))
+            Text('暂无该角色的属性数据', style: TextStyle(color: colors.muted))
           else
             for (final (index, stat) in displayStats.indexed)
               () {
                 final tier = statTiers[stat] ?? StatWeightTier.none;
-                final tierStyle = statTierStyle(tier);
+                final tierStyle = colors.statTierStyle(tier);
                 return Container(
                   decoration: BoxDecoration(
-                    color: index.isEven
-                        ? fieldColor.withValues(alpha: .64)
-                        : null,
+                    color: index.isEven ? colors.panelInset : null,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   padding: const EdgeInsets.symmetric(
@@ -211,8 +210,8 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                                             ? FontWeight.w700
                                             : FontWeight.w600,
                                       )
-                                    : const TextStyle(
-                                        color: muted,
+                                    : TextStyle(
+                                        color: colors.muted,
                                         fontSize: 12,
                                       ),
                               ),
@@ -230,7 +229,7 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                           stat: stat,
                           original: stats.total[stat] ?? 0,
                           preview: preview!,
-                          color: tierStyle?.fg ?? lightText,
+                          color: tierStyle?.fg ?? colors.primaryText,
                         ),
                       ),
                     ],
@@ -248,7 +247,10 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                     if (sources.contains(source))
                       Text(
                         source.label,
-                        style: TextStyle(color: source.color, fontSize: 11),
+                        style: TextStyle(
+                          color: source.color(colors),
+                          fontSize: 11,
+                        ),
                       ),
                 ],
               ),
@@ -263,6 +265,7 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
     CharacterPanel stats,
     CharacterBonusPreview preview,
   ) {
+    final colors = context.colors;
     final character = widget.character;
     final hasBonuses = preview.byStat.isNotEmpty;
     final sources = [
@@ -287,11 +290,13 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
     final table = Table(
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       defaultColumnWidth: const IntrinsicColumnWidth(),
-      border: const TableBorder(horizontalInside: BorderSide(color: lineColor)),
+      border: TableBorder(
+        horizontalInside: BorderSide(color: colors.lineColor),
+      ),
       children: [
         TableRow(
           decoration: BoxDecoration(
-            color: fieldColor,
+            color: colors.fieldColor,
             borderRadius: BorderRadius.circular(6),
           ),
           children: [
@@ -304,20 +309,25 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
               '原面板',
               if (hasBonuses) '加成后',
             ].indexed)
-              _tableCell(heading, index, color: muted, weight: FontWeight.w600),
+              _tableCell(
+                heading,
+                index,
+                color: colors.muted,
+                weight: FontWeight.w600,
+              ),
           ],
         ),
         for (final stat in ordered)
           TableRow(
             children: [
-              _tableCell(_statLabel(stat), 0),
+              _tableCell(_statLabel(stat), 0, color: colors.primaryText),
               for (final (index, source) in sources.indexed)
                 _tableCell(
                   _valueText(stat, source[stat]),
                   index + 1,
                   color: !hasBonuses && index == sources.length - 1
-                      ? accent
-                      : null,
+                      ? colors.accent
+                      : colors.primaryText,
                 ),
               if (hasBonuses)
                 if (preview.byStat.containsKey(stat))
@@ -330,7 +340,7 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                       stat: stat,
                       original: stats.total[stat] ?? 0,
                       preview: preview,
-                      color: accent,
+                      color: colors.accent,
                       inDetails: true,
                     ),
                   )
@@ -338,7 +348,7 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                   _tableCell(
                     _valueText(stat, preview.total[stat]),
                     sources.length + 1,
-                    color: accent,
+                    color: colors.accent,
                   ),
             ],
           ),
@@ -375,7 +385,9 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                       for (final entry in stats.includedInherent.entries)
                         '${_statLabel(entry.key)} ${_signedStat(entry.key, entry.value)}',
                     ].join(' · '),
-                    style: TextStyle(color: EffectSource.inherent.color),
+                    style: TextStyle(
+                      color: EffectSource.inherent.color(colors),
+                    ),
                   ),
                 ],
               ],
@@ -430,13 +442,17 @@ class _StatPreview extends StatelessWidget {
         if (amounts != null)
           Padding(
             padding: const EdgeInsets.only(left: 4),
-            child: _breakdown(total, amounts),
+            child: _breakdown(context.colors, total, amounts),
           ),
       ],
     );
   }
 
-  Widget _breakdown(double total, Map<EffectSource, double> amounts) => Tooltip(
+  Widget _breakdown(
+    EchoPalette colors,
+    double total,
+    Map<EffectSource, double> amounts,
+  ) => Tooltip(
     message: [
       '加成后 ${_valueText(stat, total)}',
       for (final source in EffectSource.values)
@@ -455,16 +471,16 @@ class _StatPreview extends StatelessWidget {
               TextSpan(
                 text: ' ${_signedStat(stat, amount)}',
                 semanticsLabel: ' ${source.label} ${_signedStat(stat, amount)}',
-                style: TextStyle(color: source.color),
+                style: TextStyle(color: source.color(colors)),
               ),
           const TextSpan(text: ')'),
         ],
       ),
       key: inDetails ? null : ValueKey('character-panel-boosted-$stat'),
       textAlign: TextAlign.right,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 11,
-        color: lightText,
+        color: colors.primaryText,
         fontFeatures: tabularFigures,
       ),
     ),
@@ -477,7 +493,7 @@ String _signedStat(String stat, double value) =>
 Widget _tableCell(
   String text,
   int column, {
-  Color? color,
+  required Color color,
   FontWeight? weight,
 }) => Padding(
   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
@@ -485,7 +501,7 @@ Widget _tableCell(
     text,
     textAlign: column == 0 ? TextAlign.left : TextAlign.right,
     style: TextStyle(
-      color: color ?? lightText,
+      color: color,
       fontSize: 12,
       fontWeight: weight,
       fontFeatures: tabularFigures,

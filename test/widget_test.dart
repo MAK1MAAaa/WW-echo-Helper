@@ -29,6 +29,15 @@ class _TestStore extends LibraryStore {
   Library saved;
   Library? exported;
   String? incoming;
+  bool darkMode = false;
+
+  @override
+  Future<void> saveDarkMode(bool dark) async {
+    darkMode = dark;
+  }
+
+  @override
+  Future<bool> loadDarkMode() async => darkMode;
 
   @override
   Future<Library> load() async => saved;
@@ -49,6 +58,7 @@ class _TestStore extends LibraryStore {
 }
 
 void main() {
+  const colors = EchoPalette.light;
   final catalog = EchoCatalog.fromJson(
     jsonDecode(File('data/loping151_builtin_weights.json').readAsStringSync()),
   );
@@ -153,6 +163,72 @@ void main() {
       StatValue('共鸣技能伤害加成', 9.4),
     ],
   );
+
+  testWidgets('切换主题保留输入和仓库筛选，弹窗与重新启动沿用本机选择', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1024, 768));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final library = Library(echoes: [echo]);
+    final store = _TestStore(catalog, library);
+    Future<void> open() async {
+      await tester.pumpWidget(
+        EchoHelperApp(
+          key: UniqueKey(),
+          catalog: catalog,
+          encyclopedia: encyclopedia,
+          characterStats: characterStats,
+          weapons: weapons,
+          store: store,
+          initialLibrary: library,
+          initialDarkMode: await store.loadDarkMode(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final toggle = find.byKey(const ValueKey('theme-toggle'));
+    EchoPalette current() => tester.element(toggle).colors;
+    Future<void> switchTheme() async {
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(current(), EchoPalette.light);
+    await tester.tap(find.text('添加副词条'));
+    await tester.pumpAndSettle();
+    await switchTheme();
+    expect(current(), EchoPalette.dark);
+    expect(find.byKey(const ValueKey('echo-sub-stat-0')), findsOneWidget);
+    await switchTheme();
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('warehouse-search'));
+    await tester.enterText(search, '散华');
+    await tester.pumpAndSettle();
+    await switchTheme();
+    expect(current(), EchoPalette.dark);
+    expect(store.darkMode, isTrue);
+    expect(tester.widget<TextField>(search).controller!.text, '散华');
+    expect(
+      find.byKey(const ValueKey('warehouse-echo-sanhua-sample')),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '新建声骸'));
+    await tester.pumpAndSettle();
+    expect(tester.element(find.byType(AlertDialog)).colors, EchoPalette.dark);
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
+
+    await open();
+    expect(current(), EchoPalette.dark);
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    await tester.pumpAndSettle();
+    await switchTheme();
+    expect(current(), EchoPalette.light);
+    expect(store.darkMode, isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('自动余量、手动档恢复和 JSON 导出贯通桌面界面', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1024, 768));
@@ -321,7 +397,7 @@ void main() {
     expect(fill.heightFactor, closeTo(40.67 / 50, 0.0001));
     final fillDecoration =
         (fill.child! as DecoratedBox).decoration as BoxDecoration;
-    final fillColor = GradeChip.paletteFor('SS').fg;
+    final fillColor = colors.gradePalette('SS').fg;
     expect((fillDecoration.gradient! as LinearGradient).colors, [
       fillColor.withValues(alpha: 0.26),
       fillColor.withValues(alpha: 0.14),
@@ -1101,11 +1177,11 @@ void main() {
     final energy = find.byKey(const ValueKey('echo-stat-comparison-sub-共鸣效率'));
     final defense = find.byKey(const ValueKey('echo-stat-comparison-sub-防御'));
     final fixedAtk = find.byKey(const ValueKey('echo-stat-comparison-main-攻击'));
-    expect(tester.widget<Text>(crit).style?.color, accent);
-    expect(tester.widget<Text>(skill).style?.color, statTierAFg);
-    expect(tester.widget<Text>(energy).style?.color, statTierBFg);
-    expect(tester.widget<Text>(defense).style?.color, lightText);
-    expect(tester.widget<Text>(fixedAtk).style?.color, statTierAFg);
+    expect(tester.widget<Text>(crit).style?.color, colors.statTierSFg);
+    expect(tester.widget<Text>(skill).style?.color, colors.statTierAFg);
+    expect(tester.widget<Text>(energy).style?.color, colors.statTierBFg);
+    expect(tester.widget<Text>(defense).style?.color, colors.primaryText);
+    expect(tester.widget<Text>(fixedAtk).style?.color, colors.statTierAFg);
     expect(find.text('8.1%'), findsOneWidget);
     await mouse.removePointer();
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1235,6 +1311,16 @@ void main() {
     expect(store.saved.loadouts.single.slots.first, echo.id);
     expect(store.saved.loadouts.single.weaponId, 'test-sword');
 
+    await tester.binding.setSurfaceSize(const Size(1366, 830));
+    await tester.pumpAndSettle();
+    final attributes = find.byKey(const ValueKey('character-panel'));
+    final lastSlot = find.byKey(const ValueKey('loadout-slot-card-4'));
+    expect(
+      tester.getBottomLeft(attributes).dy,
+      closeTo(tester.getBottomLeft(lastSlot).dy, 0.5),
+    );
+    expect(tester.takeException(), isNull);
+
     await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
     await tester.pump();
     await tester.tap(find.widgetWithText(OutlinedButton, '编辑'));
@@ -1283,12 +1369,12 @@ void main() {
     );
 
     for (final field in ['label', 'total']) {
-      expect(attribute(field, '攻击').style?.color, accent);
-      expect(attribute(field, '冷凝伤害加成').style?.color, accent);
-      expect(attribute(field, '普攻伤害加成').style?.color, statTierAFg);
+      expect(attribute(field, '攻击').style?.color, colors.statTierSFg);
+      expect(attribute(field, '冷凝伤害加成').style?.color, colors.statTierSFg);
+      expect(attribute(field, '普攻伤害加成').style?.color, colors.statTierAFg);
       expect(
         attribute(field, '共鸣技能伤害加成').style?.color,
-        field == 'label' ? muted : lightText,
+        field == 'label' ? colors.muted : colors.primaryText,
       );
     }
     await tester.tap(find.widgetWithText(DropdownButton<String>, '洛瑟菈-霜渐'));
@@ -1297,16 +1383,16 @@ void main() {
     await tester.pumpAndSettle();
 
     for (final field in ['label', 'total']) {
-      expect(attribute(field, '攻击').style?.color, accent);
-      expect(attribute(field, '普攻伤害加成').style?.color, statTierBFg);
-      expect(attribute(field, '共鸣技能伤害加成').style?.color, statTierBFg);
+      expect(attribute(field, '攻击').style?.color, colors.statTierSFg);
+      expect(attribute(field, '普攻伤害加成').style?.color, colors.statTierBFg);
+      expect(attribute(field, '共鸣技能伤害加成').style?.color, colors.statTierBFg);
       expect(
         attribute(field, '共鸣技能伤害加成').style?.fontWeight,
         field == 'label' ? FontWeight.w600 : FontWeight.w700,
       );
       expect(
         attribute(field, '生命').style?.color,
-        field == 'label' ? muted : lightText,
+        field == 'label' ? colors.muted : colors.primaryText,
       );
     }
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1636,155 +1722,203 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('主题色彩、等级徽章与技能来源对比度满足可读性规范', (tester) async {
-    final theme = buildEchoTheme();
-    final scheme = theme.colorScheme;
-    final pairs = <(String, Color, Color)>[
-      ('onSurface / surface', scheme.onSurface, scheme.surface),
-      ('onSurfaceVariant / surface', scheme.onSurfaceVariant, scheme.surface),
-      ('onPrimary / primary', scheme.onPrimary, scheme.primary),
-      (
-        'onPrimaryContainer / primaryContainer',
-        scheme.onPrimaryContainer,
-        scheme.primaryContainer,
-      ),
-      (
-        'onSecondaryContainer / secondaryContainer',
-        scheme.onSecondaryContainer,
-        scheme.secondaryContainer,
-      ),
-      ('onError / error', scheme.onError, scheme.error),
-      ('lightText / appBackground', lightText, appBackground),
-      ('lightText / panelColor', lightText, panelColor),
-      ('lightText / panelElevated', lightText, panelElevated),
-      ('lightText / fieldColor', lightText, fieldColor),
-      ('muted / panelColor', muted, panelColor),
-      ('muted / fieldColor', muted, fieldColor),
-      ('subtleText / appBackground', subtleText, appBackground),
-      ('accent / panelColor', accent, panelColor),
-      ('accent / accentSoftBg', accent, accentSoftBg),
-      ('positiveColor / positiveBg', positiveColor, positiveBg),
-      ('warningText / warningBg', warningText, warningBg),
-      ('dangerText / dangerBg', dangerText, dangerBg),
-      (
-        'tooltip textStyle / panelElevated',
-        theme.tooltipTheme.textStyle!.color!,
-        panelElevated,
-      ),
-    ];
-    for (final (name, fg, bg) in pairs) {
-      expect(
-        _contrastRatio(fg, bg),
-        greaterThanOrEqualTo(4.5),
-        reason: '$name 对比度不足',
-      );
-    }
-
-    for (final label in [
-      'SSS',
-      'SS',
-      'S',
-      'A',
-      'B',
-      'C',
-      '4C',
-      '3C',
-      '1C',
-      '+25',
-    ]) {
-      final palette = GradeChip.paletteFor(label);
-      expect(
-        _contrastRatio(palette.fg, palette.bg),
-        greaterThanOrEqualTo(4.5),
-        reason: 'GradeChip($label) 对比度不足',
-      );
-    }
-
-    for (final label in ['SSS', 'SS', 'S', 'A', 'B', 'C']) {
-      final color = GradeChip.paletteFor(label).fg;
-      for (final opacity in [0.0, 0.14, 0.26]) {
-        final fill = Color.alphaBlend(
-          color.withValues(alpha: opacity),
-          fieldColor,
-        );
-        expect(
-          _contrastRatio(lightText, fill),
-          greaterThanOrEqualTo(7.0),
-          reason: '$label 柱内分数在填充透明度 $opacity 下对比度不足',
-        );
-        expect(
-          _contrastRatio(color, fill),
-          greaterThanOrEqualTo(4.5),
-          reason: '$label 柱内评级在填充透明度 $opacity 下对比度不足',
-        );
-      }
-    }
-    expect(_contrastRatio(subtleText, fieldColor), greaterThanOrEqualTo(4.5));
-
-    for (final tier in const [
-      StatWeightTier.s,
-      StatWeightTier.a,
-      StatWeightTier.b,
-    ]) {
-      final style = statTierStyle(tier)!;
-      for (final bg in [
-        style.bg,
-        fieldColor,
-        panelColor,
-        panelElevated,
-        accentSoftBg,
+  for (final colors in EchoPalette.values) {
+    testWidgets('${colors.name} 主题色彩、等级徽章与技能来源对比度满足可读性规范', (tester) async {
+      final theme = colors.buildTheme();
+      final scheme = theme.colorScheme;
+      expect(theme.brightness, colors.brightness);
+      expect(colors.statTierSFg, isNot(colors.accent));
+      for (final surface in [
+        theme.scaffoldBackgroundColor,
+        colors.headerColor,
+        scheme.surface,
+        colors.panelInset,
+        theme.inputDecorationTheme.fillColor!,
+        theme.dialogTheme.backgroundColor!,
+        (theme.tooltipTheme.decoration! as BoxDecoration).color!,
+        theme.snackBarTheme.backgroundColor!,
       ]) {
         expect(
-          _contrastRatio(style.fg, bg),
-          greaterThanOrEqualTo(7.0),
-          reason: '词条权重 ${style.label} 档在背景 $bg 上对比度不足',
+          ThemeData.estimateBrightnessForColor(surface),
+          colors.brightness,
         );
-      }
-    }
-
-    for (final source in EffectSource.values) {
-      for (final bg in [panelColor, panelElevated, fieldColor]) {
         expect(
-          _contrastRatio(source.color, bg),
-          greaterThanOrEqualTo(4.5),
-          reason: '${source.label} 对比度不足',
+          _contrastRatio(colors.primaryText, surface),
+          greaterThanOrEqualTo(7.0),
         );
       }
-    }
+      final pairs = <(String, Color, Color)>[
+        ('onSurface / surface', scheme.onSurface, scheme.surface),
+        ('onSurfaceVariant / surface', scheme.onSurfaceVariant, scheme.surface),
+        ('onPrimary / primary', scheme.onPrimary, scheme.primary),
+        (
+          'onPrimaryContainer / primaryContainer',
+          scheme.onPrimaryContainer,
+          scheme.primaryContainer,
+        ),
+        (
+          'onSecondaryContainer / secondaryContainer',
+          scheme.onSecondaryContainer,
+          scheme.secondaryContainer,
+        ),
+        ('onError / error', scheme.onError, scheme.error),
+        (
+          'onErrorContainer / errorContainer',
+          scheme.onErrorContainer,
+          scheme.errorContainer,
+        ),
+        ('onTertiary / tertiary', scheme.onTertiary, scheme.tertiary),
+        ('muted / panelInset', colors.muted, colors.panelInset),
+        ('subtleText / panelInset', colors.subtleText, colors.panelInset),
+        (
+          'primaryText / appBackground',
+          colors.primaryText,
+          colors.appBackground,
+        ),
+        ('primaryText / panelColor', colors.primaryText, colors.panelColor),
+        (
+          'primaryText / panelElevated',
+          colors.primaryText,
+          colors.panelElevated,
+        ),
+        ('primaryText / fieldColor', colors.primaryText, colors.fieldColor),
+        ('muted / panelColor', colors.muted, colors.panelColor),
+        ('muted / fieldColor', colors.muted, colors.fieldColor),
+        ('subtleText / appBackground', colors.subtleText, colors.appBackground),
+        ('accent / panelColor', colors.accent, colors.panelColor),
+        ('accent / accentSoftBg', colors.accent, colors.accentSoftBg),
+        ('positiveColor / positiveBg', colors.positiveColor, colors.positiveBg),
+        ('warningText / warningBg', colors.warningText, colors.warningBg),
+        ('dangerText / dangerBg', colors.dangerText, colors.dangerBg),
+        (
+          'tooltip textStyle / panelElevated',
+          theme.tooltipTheme.textStyle!.color!,
+          colors.panelElevated,
+        ),
+      ];
+      for (final (name, fg, bg) in pairs) {
+        expect(
+          _contrastRatio(fg, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: '$name 对比度不足',
+        );
+      }
 
-    for (final attr in ['冷凝', '热熔', '导电', '气动', '衍射', '湮灭']) {
+      for (final label in [
+        'SSS',
+        'SS',
+        'S',
+        'A',
+        'B',
+        'C',
+        '4C',
+        '3C',
+        '1C',
+        '+25',
+      ]) {
+        final palette = colors.gradePalette(label);
+        expect(
+          _contrastRatio(palette.fg, palette.bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'GradeChip($label) 对比度不足',
+        );
+      }
+
+      for (final label in ['SSS', 'SS', 'S', 'A', 'B', 'C']) {
+        final color = colors.gradePalette(label).fg;
+        for (final opacity in [0.0, 0.14, 0.26]) {
+          final fill = Color.alphaBlend(
+            color.withValues(alpha: opacity),
+            colors.fieldColor,
+          );
+          expect(
+            _contrastRatio(colors.primaryText, fill),
+            greaterThanOrEqualTo(7.0),
+            reason: '$label 柱内分数在填充透明度 $opacity 下对比度不足',
+          );
+          expect(
+            _contrastRatio(color, fill),
+            greaterThanOrEqualTo(4.5),
+            reason: '$label 柱内评级在填充透明度 $opacity 下对比度不足',
+          );
+        }
+      }
       expect(
-        _contrastRatio(elementColor(attr), elementBg(attr)),
+        _contrastRatio(colors.subtleText, colors.fieldColor),
         greaterThanOrEqualTo(4.5),
-        reason: '$attr 元素胶囊对比度不足',
+      );
+
+      for (final tier in const [
+        StatWeightTier.s,
+        StatWeightTier.a,
+        StatWeightTier.b,
+      ]) {
+        final style = colors.statTierStyle(tier)!;
+        for (final bg in [
+          style.bg,
+          colors.panelInset,
+          colors.fieldColor,
+          colors.panelColor,
+          colors.panelElevated,
+          colors.accentSoftBg,
+        ]) {
+          expect(
+            _contrastRatio(style.fg, bg),
+            greaterThanOrEqualTo(7.0),
+            reason: '词条权重 ${style.label} 档在背景 $bg 上对比度不足',
+          );
+        }
+      }
+
+      for (final source in EffectSource.values) {
+        for (final bg in [
+          colors.panelColor,
+          colors.panelElevated,
+          colors.panelInset,
+          colors.fieldColor,
+        ]) {
+          expect(
+            _contrastRatio(source.color(colors), bg),
+            greaterThanOrEqualTo(4.5),
+            reason: '${source.label} 对比度不足',
+          );
+        }
+      }
+
+      for (final attr in ['冷凝', '热熔', '导电', '气动', '衍射', '湮灭']) {
+        expect(
+          _contrastRatio(colors.elementColor(attr), colors.elementBg(attr)),
+          greaterThanOrEqualTo(4.5),
+          reason: '$attr 元素胶囊对比度不足',
+        );
+        expect(
+          _contrastRatio(colors.elementColor(attr), colors.panelColor),
+          greaterThanOrEqualTo(4.5),
+          reason: '$attr 元素色在面板上对比度不足',
+        );
+      }
+
+      final chipSelectedBg = theme.chipTheme.color!.resolve({
+        WidgetState.selected,
+      })!;
+      final chipSelectedFg = WidgetStateProperty.resolveAs<Color?>(
+        theme.chipTheme.labelStyle!.color,
+        {WidgetState.selected},
+      )!;
+      final chipDefaultFg = WidgetStateProperty.resolveAs<Color?>(
+        theme.chipTheme.labelStyle!.color,
+        {},
+      )!;
+      expect(
+        _contrastRatio(chipSelectedFg, chipSelectedBg),
+        greaterThanOrEqualTo(4.5),
       );
       expect(
-        _contrastRatio(elementColor(attr), panelColor),
+        _contrastRatio(chipDefaultFg, colors.fieldColor),
         greaterThanOrEqualTo(4.5),
-        reason: '$attr 元素色在面板上对比度不足',
       );
-    }
-
-    final chipSelectedBg = theme.chipTheme.color!.resolve({
-      WidgetState.selected,
-    })!;
-    final chipSelectedFg = WidgetStateProperty.resolveAs<Color?>(
-      theme.chipTheme.labelStyle!.color,
-      {WidgetState.selected},
-    )!;
-    final chipDefaultFg = WidgetStateProperty.resolveAs<Color?>(
-      theme.chipTheme.labelStyle!.color,
-      {},
-    )!;
-    expect(
-      _contrastRatio(chipSelectedFg, chipSelectedBg),
-      greaterThanOrEqualTo(4.5),
-    );
-    expect(
-      _contrastRatio(chipDefaultFg, fieldColor),
-      greaterThanOrEqualTo(4.5),
-    );
-  });
+    });
+  }
 
   testWidgets('悬停声骸卡片与武器列表时 Tooltip 文字保持高对比度', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1024, 768));
@@ -1827,22 +1961,22 @@ void main() {
 
     final tooltipTitle = tester.widget<Text>(find.text('散华样例').last);
     expect(
-      _contrastRatio(tooltipTitle.style!.color!, panelElevated),
+      _contrastRatio(tooltipTitle.style!.color!, colors.panelElevated),
       greaterThanOrEqualTo(7.0),
     );
     final tooltipStat = tester.widget<Text>(
       find.byKey(const ValueKey('echo-stat-sanhua-sample-sub-暴击')).last,
     );
     expect(
-      _contrastRatio(tooltipStat.style!.color!, panelElevated),
+      _contrastRatio(tooltipStat.style!.color!, colors.panelElevated),
       greaterThanOrEqualTo(7.0),
     );
     final tooltipTierA = tester.widget<Text>(
       find.byKey(const ValueKey('echo-stat-sanhua-sample-sub-共鸣技能伤害加成')).last,
     );
-    expect(tooltipTierA.style!.color, statTierAFg);
+    expect(tooltipTierA.style!.color, colors.statTierAFg);
     expect(
-      _contrastRatio(tooltipTierA.style!.color!, panelElevated),
+      _contrastRatio(tooltipTierA.style!.color!, colors.panelElevated),
       greaterThanOrEqualTo(7.0),
     );
 
@@ -1860,7 +1994,7 @@ void main() {
 
     final skillDesc = tester.widget<Text>(find.text('施放变奏技能时，攻击提升10%。'));
     expect(
-      _contrastRatio(skillDesc.style!.color!, panelElevated),
+      _contrastRatio(skillDesc.style!.color!, colors.panelElevated),
       greaterThanOrEqualTo(7.0),
     );
     await mouse.removePointer();
@@ -2037,7 +2171,7 @@ void main() {
     );
     expect(
       (material.shape! as RoundedRectangleBorder).side.color,
-      warningBorder,
+      colors.warningBorder,
     );
     final warningValue = tester
         .widget<Tooltip>(
@@ -2119,7 +2253,7 @@ void main() {
     );
     expect(
       (fixedBox.decoration! as BoxDecoration).border,
-      Border.all(color: statTierABorder),
+      Border.all(color: colors.statTierABorder),
     );
     expect(
       tester
