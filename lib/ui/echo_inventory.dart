@@ -155,21 +155,51 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
     final onEdit = widget.onEdit;
     final onSelect = widget.onSelect;
 
+    if (echoes.isEmpty && widget.trailing != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 74),
+        child: Column(
+          children: [
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: panelElevated,
+                border: Border.all(color: lineStrong),
+              ),
+              child: const Icon(
+                Icons.inventory_2_outlined,
+                color: accent,
+                size: 32,
+              ),
+            ),
+            const SizedBox(height: 17),
+            const Text(
+              '声骸仓库为空',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 19),
+            widget.trailing!,
+          ],
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeading(
           '${widget.heading ?? '已存声骸'} · $count',
+          icon: Icons.inventory_2_outlined,
           trailing: widget.trailing,
         ),
         if (echoes.isEmpty)
           const _InventoryEmpty('声骸仓库为空')
         else ...[
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: fieldColor,
-              border: Border.all(color: lineColor),
+              color: panelElevated,
               borderRadius: BorderRadius.circular(10),
             ),
             child: GridFields([
@@ -179,8 +209,9 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
                   key: const ValueKey('warehouse-search'),
                   controller: _search,
                   onChanged: (_) => setState(() {}),
-                  style: const TextStyle(fontSize: 12),
+                  style: const TextStyle(fontSize: 13),
                   decoration: const InputDecoration(
+                    constraints: BoxConstraints.tightFor(height: 39),
                     hintText: '搜索声骸名称',
                     prefixIcon: Icon(Icons.search, size: 16),
                     prefixIconConstraints: BoxConstraints(minWidth: 30),
@@ -223,9 +254,9 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
                   onChanged: (value) => setState(() => _descending = value),
                 ),
               ),
-            ], minimumWidth: 135),
+            ], minimumWidth: 125),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
@@ -254,29 +285,35 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
                 TextButton(onPressed: _clearFilters, child: const Text('清除筛选')),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
           if (rows.isEmpty)
             const _InventoryEmpty('没有符合条件的声骸')
           else
-            GridFields([
-              for (final row in rows)
-                EchoSummaryCard(
-                  key: ValueKey('warehouse-echo-${row.echo.id}'),
-                  selected: row.echo.id == widget.selectedId,
-                  echo: row.echo,
-                  score: row.score,
-                  preset: widget.preset,
-                  attr: widget.character.attr,
-                  setNameOverride: widget.setNames?[row.echo.id],
-                  warningBadge:
-                      widget.duplicateWarnings.containsKey(row.echo.id)
-                      ? '同种已装 · 不计套装'
-                      : null,
-                  warningTooltip: widget.duplicateWarnings[row.echo.id],
-                  onEdit: onEdit == null ? null : () => onEdit(row.echo),
-                  onSelect: onSelect == null ? null : () => onSelect(row.echo),
-                ),
-            ], minimumWidth: 205),
+            GridFields(
+              [
+                for (final row in rows)
+                  EchoSummaryCard(
+                    key: ValueKey('warehouse-echo-${row.echo.id}'),
+                    selected: row.echo.id == widget.selectedId,
+                    echo: row.echo,
+                    score: row.score,
+                    preset: widget.preset,
+                    attr: widget.character.attr,
+                    setNameOverride: widget.setNames?[row.echo.id],
+                    warningBadge:
+                        widget.duplicateWarnings.containsKey(row.echo.id)
+                        ? '同种已装 · 不计套装'
+                        : null,
+                    warningTooltip: widget.duplicateWarnings[row.echo.id],
+                    onEdit: onEdit == null ? null : () => onEdit(row.echo),
+                    onSelect: onSelect == null
+                        ? null
+                        : () => onSelect(row.echo),
+                  ),
+              ],
+              minimumWidth: 205,
+              fillRow: false,
+            ),
         ],
       ],
     );

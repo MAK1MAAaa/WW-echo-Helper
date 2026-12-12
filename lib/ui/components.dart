@@ -1,25 +1,27 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/scoring.dart';
 
 // 黑曜流金（鸣潮终端风）高对比度色彩系统
-const appBackground = Color(0xFF0B0E14);
-const headerColor = Color(0xFF0F131B);
-const panelColor = Color(0xFF141923);
-const panelElevated = Color(0xFF1A2130);
-const fieldColor = Color(0xFF0E131B);
-const lineColor = Color(0xFF283244);
-const lineStrong = Color(0xFF3A4860);
+const appBackground = Color(0xFF0D1015);
+const headerColor = Color(0xFF12151B);
+const panelColor = Color(0xFF171B22);
+const panelElevated = Color(0xFF1D222B);
+const fieldColor = Color(0xFF10141A);
+const lineColor = Color(0xFF2D333D);
+const lineStrong = Color(0xFF404957);
 
-const lightText = Color(0xFFF1F4F9);
-const muted = Color(0xFF9AA5B8);
-const subtleText = Color(0xFF7D899E);
+const lightText = Color(0xFFF3F4F6);
+const muted = Color(0xFFAAB3C1);
+const subtleText = Color(0xFF8B97AA);
 
-const accent = Color(0xFFE6C37A);
+const accent = Color(0xFFF1CF8D);
 const accentOnPrimary = Color(0xFF14110A);
-const accentSoftBg = Color(0xFF272217);
-const accentBorder = Color(0xFF6E5C35);
+const accentSoftBg = Color(0xFF2B261D);
+const accentBorder = Color(0xFF776143);
 
 const positiveColor = Color(0xFF5DD39E);
 const positiveBg = Color(0xFF132620);
@@ -85,6 +87,16 @@ const _fontFallback = [
   'sans-serif',
 ];
 
+IconData elementIcon(String attr) => switch (attr) {
+  '冷凝' => Icons.ac_unit_rounded,
+  '热熔' => Icons.local_fire_department_outlined,
+  '导电' => Icons.bolt_rounded,
+  '气动' => Icons.air_rounded,
+  '衍射' => Icons.wb_sunny_outlined,
+  '湮灭' => Icons.nightlight_outlined,
+  _ => Icons.person_outline,
+};
+
 Color elementColor(String attr) => switch (attr) {
   '冷凝' => const Color(0xFF6DD5FA),
   '热熔' => const Color(0xFFFF8668),
@@ -108,7 +120,7 @@ Color elementBg(String attr) => switch (attr) {
 ThemeData buildEchoTheme() {
   const outline = OutlineInputBorder(
     borderRadius: BorderRadius.all(Radius.circular(8)),
-    borderSide: BorderSide(color: lineColor),
+    borderSide: BorderSide(color: lineStrong),
   );
   const focusedOutline = OutlineInputBorder(
     borderRadius: BorderRadius.all(Radius.circular(8)),
@@ -133,7 +145,7 @@ ThemeData buildEchoTheme() {
     surfaceContainerLow: headerColor,
     surfaceContainer: panelColor,
     surfaceContainerHigh: panelElevated,
-    surfaceContainerHighest: Color(0xFF222B3D),
+    surfaceContainerHighest: Color(0xFF292F39),
     onSurfaceVariant: muted,
     outline: lineStrong,
     outlineVariant: lineColor,
@@ -158,7 +170,7 @@ ThemeData buildEchoTheme() {
       isDense: true,
       filled: true,
       fillColor: fieldColor,
-      contentPadding: EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       border: outline,
       enabledBorder: outline,
       focusedBorder: focusedOutline,
@@ -170,9 +182,9 @@ ThemeData buildEchoTheme() {
       prefixIconColor: muted,
       suffixIconColor: muted,
     ),
-    dividerTheme: const DividerThemeData(color: lineColor, space: 22),
+    dividerTheme: const DividerThemeData(color: lineColor, space: 30),
     dialogTheme: DialogThemeData(
-      backgroundColor: panelElevated,
+      backgroundColor: panelColor,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       shadowColor: Colors.black.withValues(alpha: 0.65),
@@ -182,7 +194,7 @@ ThemeData buildEchoTheme() {
       ),
       titleTextStyle: const TextStyle(
         color: lightText,
-        fontSize: 16,
+        fontSize: 18,
         fontWeight: FontWeight.w700,
         fontFamilyFallback: _fontFallback,
       ),
@@ -217,7 +229,7 @@ ThemeData buildEchoTheme() {
       ),
     ),
     chipTheme: ChipThemeData(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
       labelPadding: const EdgeInsets.symmetric(horizontal: 3),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
       showCheckmark: false,
@@ -225,7 +237,7 @@ ThemeData buildEchoTheme() {
         if (states.contains(WidgetState.disabled)) {
           return fieldColor.withValues(alpha: 0.55);
         }
-        if (states.contains(WidgetState.selected)) return accentSoftBg;
+        if (states.contains(WidgetState.selected)) return accent;
         if (states.contains(WidgetState.hovered)) return panelElevated;
         return fieldColor;
       }),
@@ -234,7 +246,7 @@ ThemeData buildEchoTheme() {
           return BorderSide(color: lineColor.withValues(alpha: 0.5));
         }
         if (states.contains(WidgetState.selected)) {
-          return const BorderSide(color: accentBorder);
+          return const BorderSide(color: accent);
         }
         if (states.contains(WidgetState.hovered)) {
           return const BorderSide(color: lineStrong);
@@ -247,25 +259,25 @@ ThemeData buildEchoTheme() {
         fontFamilyFallback: _fontFallback,
         color: WidgetStateColor.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return subtleText;
-          if (states.contains(WidgetState.selected)) return accent;
+          if (states.contains(WidgetState.selected)) return accentOnPrimary;
           return muted;
         }),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 34),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        minimumSize: const Size(0, 42),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         foregroundColor: lightText,
-        backgroundColor: panelElevated.withValues(alpha: 0.55),
+        backgroundColor: Colors.transparent,
         side: const BorderSide(color: lineStrong),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 34),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
         foregroundColor: accentOnPrimary,
         backgroundColor: accent,
         disabledBackgroundColor: lineColor,
@@ -315,7 +327,7 @@ ThemeData buildEchoTheme() {
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
       color: accent,
-      linearTrackColor: Color(0xFF232C3D),
+      linearTrackColor: lineColor,
       linearMinHeight: 4,
     ),
     snackBarTheme: SnackBarThemeData(
@@ -364,7 +376,7 @@ ThemeData buildEchoTheme() {
           ),
           labelLarge: const TextStyle(
             color: lightText,
-            fontSize: 12,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
             fontFamilyFallback: _fontFallback,
           ),
@@ -402,31 +414,28 @@ class Panel extends StatelessWidget {
 }
 
 class SectionHeading extends StatelessWidget {
-  const SectionHeading(this.title, {super.key, this.trailing});
+  const SectionHeading(this.title, {super.key, this.icon, this.trailing});
 
   final String title;
+  final IconData? icon;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 9),
+    padding: const EdgeInsets.only(bottom: 12),
     child: Row(
       children: [
-        Container(
-          width: 3,
-          height: 14,
-          margin: const EdgeInsets.only(right: 8),
-          decoration: BoxDecoration(
-            color: accent,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
+        if (icon != null) ...[
+          Icon(icon, color: accent, size: 18),
+          const SizedBox(width: 8),
+        ],
         Expanded(
           child: Text(
             title,
             style: const TextStyle(
               color: lightText,
-              fontSize: 14,
+              fontSize: 15,
+              letterSpacing: .25,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -451,11 +460,11 @@ class FieldLabel extends StatelessWidget {
         label,
         style: const TextStyle(
           color: muted,
-          fontSize: 11.5,
+          fontSize: 12.5,
           fontWeight: FontWeight.w500,
         ),
       ),
-      const SizedBox(height: 5),
+      const SizedBox(height: 7),
       child,
     ],
   );
@@ -488,13 +497,16 @@ class CompactSelect<T> extends StatelessWidget {
         : (highlighted ? statTierStyle(StatWeightTier.s) : null);
     final entries = choices.entries.toList();
     return Container(
-      height: 35,
-      padding: const EdgeInsets.symmetric(horizontal: 9),
+      height: 39,
+      padding: const EdgeInsets.symmetric(horizontal: 11),
       decoration: BoxDecoration(
-        color: highlight != null
-            ? highlight.bg.withValues(alpha: 0.72)
-            : fieldColor,
-        border: Border.all(color: highlight?.border ?? lineColor),
+        color: highlight == null
+            ? fieldColor
+            : Color.alphaBlend(
+                highlight.fg.withValues(alpha: .055),
+                fieldColor,
+              ),
+        border: Border.all(color: highlight?.border ?? lineStrong),
         borderRadius: BorderRadius.circular(8),
       ),
       child: DropdownButtonHideUnderline(
@@ -509,7 +521,7 @@ class CompactSelect<T> extends StatelessWidget {
           menuMaxHeight: menuMaxHeight,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: highlight?.fg ?? lightText,
-            fontSize: 12,
+            fontSize: 13,
             fontWeight: highlight != null ? FontWeight.w600 : FontWeight.w500,
           ),
           selectedItemBuilder: (context) => [
@@ -660,24 +672,34 @@ class GridFields extends StatelessWidget {
     super.key,
     this.minimumWidth = 106,
     this.availableWidth,
+    this.fillRow = true,
   });
 
   final List<Widget> fields;
   final double minimumWidth;
   final double? availableWidth;
+  final bool fillRow;
 
   Widget _buildForWidth(double maxWidth) {
-    const gap = 8.0;
-    final columns = ((maxWidth + gap) / (minimumWidth + gap)).floor().clamp(
+    if (fields.isEmpty) return const SizedBox.shrink();
+    const gap = 12.0;
+    final capacity = math.max(
       1,
-      fields.length,
+      ((maxWidth + gap) / (minimumWidth + gap)).floor(),
     );
+    final columns = fillRow ? math.min(capacity, fields.length) : capacity;
     final width = (maxWidth - gap * (columns - 1)) / columns;
     return Wrap(
       spacing: gap,
       runSpacing: gap,
       children: [
-        for (final field in fields) SizedBox(width: width, child: field),
+        for (final (index, field) in fields.indexed)
+          SizedBox(
+            width: fillRow && index == fields.length - 1 && index % columns == 0
+                ? maxWidth
+                : width,
+            child: field,
+          ),
       ],
     );
   }

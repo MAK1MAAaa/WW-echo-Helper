@@ -361,9 +361,12 @@ class _CalculatorPageState extends State<CalculatorPage> {
     label,
     TextField(
       controller: controller,
-      style: const TextStyle(fontSize: 12),
+      style: const TextStyle(fontSize: 13, fontFeatures: tabularFigures),
       inputFormatters: [decimalInput],
-      decoration: InputDecoration(suffixText: unit),
+      decoration: InputDecoration(
+        constraints: const BoxConstraints.tightFor(height: 39),
+        suffixText: unit,
+      ),
       onChanged: onChanged,
     ),
   );
@@ -377,7 +380,10 @@ class _CalculatorPageState extends State<CalculatorPage> {
     TextField(
       controller: controller,
       enabled: widget.canEdit,
-      style: const TextStyle(fontSize: 12),
+      style: const TextStyle(fontSize: 13, fontFeatures: tabularFigures),
+      decoration: const InputDecoration(
+        constraints: BoxConstraints.tightFor(height: 39),
+      ),
       keyboardType: TextInputType.number,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
       onChanged: (text) => _changeStock(text, experience: experience),
@@ -387,113 +393,132 @@ class _CalculatorPageState extends State<CalculatorPage> {
   Widget _settings(List<_Comparison?> selected) {
     final threshold = _threshold(selected);
     final automatic = _automatic;
-    return Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CharacterFields(
-            catalog: widget.catalog,
-            character: _character,
-            preset: _preset,
-            characterKey: const ValueKey('stop-character'),
-            onChanged: (character, preset) {
-              _update(() {
-                _character = character;
-                _preset = preset;
-              });
-            },
-          ),
-          const Divider(),
-          EchoFields(
-            draft: _draft,
-            attr: _character.attr,
-            preset: _preset,
-            onChanged: (draft) => _update(() => _draft = draft),
-          ),
-          const Divider(),
-          const SectionHeading('目标与资源'),
-          GridFields([
-            if (_referenceTarget)
-              FieldLabel(
-                '目标分数',
-                _ValueBox(
-                  threshold == null
-                      ? '—'
-                      : '> ${threshold.toStringAsFixed(2)} 分',
-                ),
-              )
-            else
-              _numericField(
-                '目标分数',
-                _target,
-                (_) => _update(() {}),
-                unit: '/ 50',
-              ),
-            _numericField(
-              '同主词条新胚子估价',
-              _replacement,
-              (_) => _update(() {}),
-              unit: '经验',
-            ),
-            FieldLabel(
-              '当前强化阶段',
-              CompactSelect(
-                value: _stage,
-                choices: {
-                  for (var stage = _draft.sub.length; stage <= 5; stage++)
-                    stage: '+${stage * 5}',
-                },
-                onChanged: (stage) => _update(
-                  () => _paidStage = stage == _draft.sub.length ? null : stage,
-                ),
-              ),
-            ),
-          ]),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Panel(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('资源紧缺', style: TextStyle(color: muted, fontSize: 12)),
-              for (final mode in [
-                'auto',
-                ...resourceChoices.map((option) => option.id),
-              ])
-                ChoiceChip(
-                  label: Text(resourceModeLabel(mode)),
-                  selected: mode == _mode,
-                  showCheckmark: false,
-                  onSelected: !widget.canEdit
-                      ? null
-                      : (_) => widget.onModeChanged(mode),
-                ),
-              Text(
-                '1 调谐器 ≈ ${amountText(_mode == 'auto' ? tunerExperienceRate : resourceChoices.firstWhere((item) => item.id == _mode).tunerWeight)} 经验',
-                style: const TextStyle(
-                  color: muted,
-                  fontSize: 11,
-                  fontFeatures: tabularFigures,
-                ),
+              CharacterFields(
+                catalog: widget.catalog,
+                character: _character,
+                preset: _preset,
+                characterKey: const ValueKey('stop-character'),
+                onChanged: (character, preset) {
+                  _update(() {
+                    _character = character;
+                    _preset = preset;
+                  });
+                },
+              ),
+              const Divider(),
+              EchoFields(
+                draft: _draft,
+                attr: _character.attr,
+                preset: _preset,
+                onChanged: (draft) => _update(() => _draft = draft),
               ),
             ],
           ),
-          if (_mode == 'auto') ...[
-            const SizedBox(height: 9),
-            GridFields([
-              _stockField('剩余声骸经验', _experience, experience: true),
-              _stockField('剩余调谐器', _tuners, experience: false),
-              FieldLabel(
-                '自动判断',
-                _ValueBox(
-                  automatic?.title ?? '—',
-                  highlighted: automatic != null,
+        ),
+        const SizedBox(height: 16),
+        Panel(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionHeading('目标与资源', icon: Icons.track_changes_outlined),
+              GridFields([
+                if (_referenceTarget)
+                  FieldLabel(
+                    '目标分数',
+                    _ValueBox(
+                      threshold == null
+                          ? '—'
+                          : '> ${threshold.toStringAsFixed(2)} 分',
+                    ),
+                  )
+                else
+                  _numericField(
+                    '目标分数',
+                    _target,
+                    (_) => _update(() {}),
+                    unit: '/ 50',
+                  ),
+                _numericField(
+                  '同主词条胚子估价',
+                  _replacement,
+                  (_) => _update(() {}),
+                  unit: '经验',
                 ),
+                FieldLabel(
+                  '当前强化阶段',
+                  CompactSelect(
+                    value: _stage,
+                    choices: {
+                      for (var stage = _draft.sub.length; stage <= 5; stage++)
+                        stage: '+${stage * 5}',
+                    },
+                    onChanged: (stage) => _update(
+                      () => _paidStage = stage == _draft.sub.length
+                          ? null
+                          : stage,
+                    ),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text(
+                    '资源倾向',
+                    style: TextStyle(color: muted, fontSize: 12.5),
+                  ),
+                  for (final mode in [
+                    'auto',
+                    ...resourceChoices.map((option) => option.id),
+                  ])
+                    ChoiceChip(
+                      label: Text(resourceModeLabel(mode)),
+                      selected: mode == _mode,
+                      showCheckmark: false,
+                      onSelected: !widget.canEdit
+                          ? null
+                          : (_) => widget.onModeChanged(mode),
+                    ),
+                  Text(
+                    '1 调谐器 ≈ ${amountText(_mode == 'auto' ? tunerExperienceRate : resourceChoices.firstWhere((item) => item.id == _mode).tunerWeight)} 经验',
+                    style: const TextStyle(
+                      color: muted,
+                      fontSize: 11,
+                      fontFeatures: tabularFigures,
+                    ),
+                  ),
+                ],
               ),
-            ]),
-          ],
-        ],
-      ),
+              if (_mode == 'auto') ...[
+                const SizedBox(height: 9),
+                GridFields([
+                  _stockField('剩余声骸经验', _experience, experience: true),
+                  _stockField('剩余调谐器', _tuners, experience: false),
+                  FieldLabel(
+                    '自动判断',
+                    _ValueBox(
+                      automatic?.title ?? '—',
+                      highlighted: automatic != null,
+                    ),
+                  ),
+                ]),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -610,43 +635,59 @@ class _CalculatorPageState extends State<CalculatorPage> {
     final probabilities = _analysis?.probabilities;
     final count = selected.whereType<_Comparison>().length;
     return Panel(
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionHeading(
             '已有声骸对比',
-            trailing: InkWell(
-              borderRadius: BorderRadius.circular(6),
-              onTap: widget.library.echoes.isEmpty && !_referenceTarget
-                  ? null
-                  : () => _update(() => _referenceTarget = !_referenceTarget),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _referenceTarget
-                          ? Icons.check_box
-                          : Icons.check_box_outline_blank,
-                      size: 16,
-                      color: _referenceTarget ? accent : muted,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '用参考声骸作目标',
-                      style: TextStyle(
-                        color: _referenceTarget ? lightText : muted,
-                        fontSize: 11.5,
+            icon: Icons.compare_arrows_rounded,
+            trailing: widget.library.echoes.isEmpty && !_referenceTarget
+                ? null
+                : InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () =>
+                        _update(() => _referenceTarget = !_referenceTarget),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _referenceTarget
+                                ? Icons.check_box
+                                : Icons.check_box_outline_blank,
+                            size: 16,
+                            color: _referenceTarget ? accent : muted,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '用参考声骸作目标',
+                            style: TextStyle(
+                              color: _referenceTarget ? lightText : muted,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
+                  ),
           ),
           if (widget.library.echoes.isEmpty)
-            const Text('声骸库为空', style: TextStyle(color: muted))
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.inventory_2_outlined, color: subtleText, size: 18),
+                  SizedBox(width: 8),
+                  Text('声骸库为空', style: TextStyle(color: muted)),
+                ],
+              ),
+            )
           else
             GridFields([
               for (var index = 0; index < 2; index++)
@@ -715,11 +756,11 @@ class _CalculatorPageState extends State<CalculatorPage> {
       children: [
         _ResultPanel(
           current: current,
+          target: _referenceTarget
+              ? _threshold(references)
+              : double.tryParse(_target.text),
           result: _analysis?.stop,
-          status:
-              _analysis?.stopError ??
-              _validationMessage ??
-              (_running ? '计算中…' : '待应用计算'),
+          error: _analysis?.stopError ?? _validationMessage,
           running: _running,
           stage: _stage,
           opened: _draft.sub.length,
@@ -729,7 +770,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
               ? () => widget.onSaveEcho(_draft, _character.attr, _preset)
               : null,
         ),
-        const SizedBox(height: 9),
+        const SizedBox(height: 16),
         _comparisons(references),
       ],
     );
@@ -738,14 +779,14 @@ class _CalculatorPageState extends State<CalculatorPage> {
       builder: (context, constraints) => constraints.maxWidth < 720
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [settings, const SizedBox(height: 10), right],
+              children: [settings, const SizedBox(height: 16), right],
             )
           : Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(flex: 6, child: settings),
-                const SizedBox(width: 13),
-                Expanded(flex: 4, child: right),
+                Expanded(flex: 7, child: settings),
+                const SizedBox(width: 18),
+                Expanded(flex: 5, child: right),
               ],
             ),
     );
@@ -759,7 +800,7 @@ class _ValueBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 35,
+    height: 39,
     alignment: Alignment.centerLeft,
     padding: const EdgeInsets.symmetric(horizontal: 10),
     decoration: BoxDecoration(
@@ -780,41 +821,197 @@ class _ValueBox extends StatelessWidget {
 }
 
 class _Metric extends StatelessWidget {
-  const _Metric(
-    this.label,
-    this.value, {
-    this.large = false,
-    this.color = accent,
-  });
+  const _Metric(this.label, this.value, {required this.color});
   final String label;
   final String value;
-  final bool large;
   final Color color;
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: const TextStyle(color: muted, fontSize: 11)),
-      const SizedBox(height: 2),
-      Text(
-        value,
-        style: TextStyle(
-          color: color,
-          fontSize: large ? 22 : 14,
-          fontWeight: FontWeight.w700,
-          fontFeatures: tabularFigures,
+      Text(label, style: const TextStyle(color: muted, fontSize: 12.5)),
+      const SizedBox(height: 4),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          value,
+          style: TextStyle(
+            color: color,
+            fontSize: 23,
+            fontWeight: FontWeight.w700,
+            fontFeatures: tabularFigures,
+          ),
         ),
       ),
     ],
   );
 }
 
+class _ScoreDial extends StatelessWidget {
+  const _ScoreDial({required this.current, required this.target});
+
+  final EchoScore current;
+  final double? target;
+
+  @override
+  Widget build(BuildContext context) {
+    final goal = target;
+    final validGoal = goal != null && goal >= 0 && goal <= 50;
+    return CustomPaint(
+      painter: _ScoreScale(current.score / 50, validGoal ? goal / 50 : null),
+      child: SizedBox(
+        height: 182,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 30),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Tooltip(
+                    message: validGoal
+                        ? '主词条按满级计算 · 菱形标记目标分 ${numericText(goal)}'
+                        : '主词条按满级计算',
+                    child: const Text(
+                      '当前评分',
+                      style: TextStyle(color: muted, fontSize: 13),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        current.score.toStringAsFixed(2),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 43,
+                          height: 1.1,
+                          letterSpacing: -1.4,
+                          fontFeatures: tabularFigures,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      const Text(
+                        '/ 50',
+                        style: TextStyle(color: muted, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  GradeChip(current.grade),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ScoreScale extends CustomPainter {
+  const _ScoreScale(this.progress, this.target);
+
+  final double progress;
+  final double? target;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const start = math.pi * .78;
+    const sweep = math.pi * 1.44;
+    final center = Offset(size.width / 2, size.height * .6);
+    final radius = math.min(size.width / 2 - 16, size.height * .5);
+    final track = Rect.fromCircle(center: center, radius: radius);
+    final halo = Rect.fromCircle(center: center, radius: radius * 1.12);
+    canvas.drawRect(
+      halo,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Color(0x17F1CF8D), Color(0x00F1CF8D)],
+          radius: .5,
+        ).createShader(halo),
+    );
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 6
+      ..color = lineStrong;
+    canvas.drawArc(track, start, sweep, false, stroke);
+    final fraction = progress.clamp(0.0, 1.0);
+    if (fraction > 0) {
+      stroke.color = accent;
+      canvas.drawArc(track, start, sweep * fraction, false, stroke);
+    }
+    final sideWidth = center.dx - radius - 26;
+    if (sideWidth > 32) {
+      final wave = Paint()
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round;
+      for (var x = 0.0; x < sideWidth; x += 5) {
+        final t = x / sideWidth;
+        final strength = math.pow(math.sin(t * math.pi), 2);
+        final amplitude =
+            1 + strength * (6 + 14 * math.sin(5 * math.pi * t).abs());
+        wave.color = accent.withValues(alpha: .06 + strength * .21);
+        for (final dx in [x, size.width - x]) {
+          canvas.drawLine(
+            Offset(dx, center.dy - amplitude),
+            Offset(dx, center.dy + amplitude),
+            wave,
+          );
+        }
+      }
+    }
+    // 每小格为一分，菱形指向当前手填或参考声骸的目标分。
+    for (var index = 0; index <= 50; index++) {
+      final position = index / 50;
+      final angle = start + sweep * position;
+      final major = index % 5 == 0;
+      stroke
+        ..strokeWidth = major ? 1.7 : 1
+        ..color = position <= fraction
+            ? accent
+            : (major ? subtleText : lineStrong);
+      canvas.drawLine(
+        center + Offset.fromDirection(angle, radius + 8),
+        center + Offset.fromDirection(angle, radius + (major ? 15 : 11)),
+        stroke,
+      );
+    }
+    if (target case final goal?) {
+      final angle = start + sweep * goal;
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.rotate(angle);
+      canvas.translate(radius, 0);
+      canvas.rotate(math.pi / 4);
+      final marker = Rect.fromCenter(center: Offset.zero, width: 9, height: 9);
+      canvas.drawRect(marker, Paint()..color = lightText);
+      canvas.drawRect(
+        marker,
+        stroke
+          ..color = panelColor
+          ..strokeWidth = 1.5,
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ScoreScale oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.target != target;
+}
+
 class _ResultPanel extends StatelessWidget {
   const _ResultPanel({
     required this.current,
+    required this.target,
     required this.result,
-    required this.status,
+    required this.error,
     required this.running,
     required this.stage,
     required this.opened,
@@ -824,8 +1021,9 @@ class _ResultPanel extends StatelessWidget {
   });
 
   final EchoScore current;
+  final double? target;
   final StopResult? result;
-  final String status;
+  final String? error;
   final bool running;
   final int stage;
   final int opened;
@@ -850,33 +1048,17 @@ class _ResultPanel extends StatelessWidget {
             'continue' => '继续开',
             'stop' => '止损',
             'complete' => '已达标',
-            _ => status,
+            _ => error ?? '',
           };
     final reason = missing.isNotEmpty
         ? '下一条还缺 ${missing.join('、')}。补足后继续开。'
         : _reasons[outcome?.reason];
-    final caution = missing.isNotEmpty || outcome?.action == 'stop';
-    final pending = outcome == null && missing.isEmpty;
-    final statusBg = caution
-        ? warningBg
-        : pending
-        ? fieldColor
-        : positiveBg;
-    final statusBorder = caution
-        ? warningBorder
-        : pending
-        ? lineColor
-        : positiveBorder;
-    final statusColor = caution
-        ? warningText
-        : pending
-        ? muted
-        : positiveColor;
+    final caution =
+        missing.isNotEmpty || outcome?.action == 'stop' || error != null;
     final statusIcon = caution
         ? Icons.warning_amber_rounded
-        : pending
-        ? (running ? Icons.hourglass_top_rounded : Icons.tune_rounded)
         : Icons.check_circle_outline_rounded;
+    final statusColor = caution ? warningText : positiveColor;
     final probColor = outcome == null
         ? muted
         : outcome.probability >= 0.5
@@ -884,171 +1066,128 @@ class _ResultPanel extends StatelessWidget {
         : outcome.probability >= 0.2
         ? accent
         : warningText;
+    final showNotice = outcome != null || error != null;
     return Panel(
-      tint: panelElevated,
-      borderColor: accentBorder,
-      elevation: 2,
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionHeading(
             '止损结果',
+            icon: Icons.speed_rounded,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (!showNotice && !running) ...[
+                  const Text(
+                    '待应用计算',
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 GradeChip('+${stage * 5}'),
-                const SizedBox(width: 7),
-                FilledButton(
-                  key: const ValueKey('apply-stop-calculation'),
-                  onPressed: onApply,
-                  child: Text(running ? '计算中…' : '应用计算'),
-                ),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: fieldColor,
-              border: Border.all(color: lineColor),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  '当前评分 · 主词条按满级',
-                  style: TextStyle(color: muted, fontSize: 11.5),
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      current.score.toStringAsFixed(2),
-                      style: const TextStyle(
-                        color: lightText,
-                        fontSize: 36,
-                        fontWeight: FontWeight.w700,
-                        height: 1.1,
-                        fontFeatures: tabularFigures,
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    const Text('/ 50', style: TextStyle(color: muted)),
-                    const Spacer(),
-                    GradeChip(current.grade),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
+          _ScoreDial(current: current, target: target),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: fieldColor,
-                    border: Border.all(color: lineColor),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: _Metric(
-                    '拉满达标率',
-                    outcome == null ? '—' : _probability(outcome.probability),
-                    large: true,
-                    color: probColor,
-                  ),
+                child: _Metric(
+                  '拉满达标率',
+                  outcome == null ? '—' : _probability(outcome.probability),
+                  color: probColor,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(height: 38, child: VerticalDivider(width: 1)),
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: fieldColor,
-                    border: Border.all(color: lineColor),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: _Metric(
-                    '最终最高分',
-                    outcome?.bestPossibleScore.toStringAsFixed(2) ?? '—',
-                    large: true,
-                    color: outcome == null ? muted : accent,
-                  ),
+                child: _Metric(
+                  '最终最高分',
+                  outcome?.bestPossibleScore.toStringAsFixed(2) ?? '—',
+                  color: outcome == null ? muted : lightText,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          LinearProgressIndicator(
-            value: outcome?.probability ?? 0,
-            minHeight: 5,
-            color: probColor,
-            backgroundColor: const Color(0xFF232C3D),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: statusBg,
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: statusBorder),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(statusIcon, size: 17, color: statusColor),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        action,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: statusColor,
-                        ),
-                      ),
-                      if (reason != null) ...[
-                        const SizedBox(height: 2),
+          if (showNotice) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: caution ? warningBg : positiveBg,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: caution ? warningBorder : positiveBorder,
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(statusIcon, size: 17, color: statusColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          reason,
-                          style: const TextStyle(
-                            color: lightText,
-                            fontSize: 11.5,
+                          action,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: statusColor,
                           ),
                         ),
+                        if (reason != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            reason,
+                            style: const TextStyle(
+                              color: lightText,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+          ],
           if (outcome != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             if (opened < 5)
               _cost('下一条消耗', outcome.nextExperience, outcome.nextTuners),
             if (stage > 0)
               _cost('当前回收估算', outcome.recoverExperience, outcome.recoverTuners),
           ],
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: onSave,
-            icon: const Icon(Icons.bookmark_add_outlined, size: 16),
-            label: const Text('加入声骸库'),
-          ),
+          const SizedBox(height: 18),
+          GridFields([
+            FilledButton.icon(
+              key: const ValueKey('apply-stop-calculation'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 50),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+              onPressed: onApply,
+              icon: running
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.calculate_outlined, size: 18),
+              label: Text(running ? '计算中…' : '应用计算'),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 50),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+              onPressed: onSave,
+              icon: const Icon(Icons.bookmark_add_outlined, size: 17),
+              label: const Text('加入声骸库'),
+            ),
+          ], minimumWidth: 111),
           const SizedBox(height: 4),
           ExpansionTile(
             dense: true,

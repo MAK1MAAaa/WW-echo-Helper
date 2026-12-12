@@ -42,21 +42,22 @@ class CharacterFields extends StatelessWidget {
     FieldLabel(
       '角色',
       SizedBox(
-        height: 34,
+        height: 39,
         child: OutlinedButton(
           key: characterKey,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: fieldColor,
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+          ),
           onPressed: () => _pickCharacter(context),
           child: Row(
             children: [
-              Container(
-                width: 8,
-                height: 8,
-                margin: const EdgeInsets.only(right: 7),
-                decoration: BoxDecoration(
-                  color: elementColor(character.attr),
-                  shape: BoxShape.circle,
-                ),
+              Icon(
+                elementIcon(character.attr),
+                color: elementColor(character.attr),
+                size: 17,
               ),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   '${character.name} · ${character.attr}',
@@ -64,7 +65,7 @@ class CharacterFields extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              const Icon(Icons.search, size: 16, color: muted),
+              const Icon(Icons.search, size: 17, color: muted),
             ],
           ),
         ),

@@ -335,6 +335,7 @@ class _EchoAttributeFields extends StatelessWidget {
       children: [
         SectionHeading(
           '主词条',
+          icon: Icons.layers_outlined,
           trailing: Wrap(
             spacing: 5,
             children: [
@@ -370,7 +371,7 @@ class _EchoAttributeFields extends StatelessWidget {
             '固定主词条',
             Container(
               key: const ValueKey('echo-fixed-main-stat'),
-              height: 35,
+              height: 39,
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
@@ -390,7 +391,7 @@ class _EchoAttributeFields extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: secondaryStyle?.fg ?? lightText,
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: secondaryStyle != null
                             ? FontWeight.w600
                             : null,
@@ -407,26 +408,55 @@ class _EchoAttributeFields extends StatelessWidget {
             ),
           ),
         ]),
-        const SizedBox(height: 12),
-        SectionHeading(
-          '已开副词条',
-          trailing: Text(
-            '${sub.where((row) => row.value != null).length} / 5',
-            style: const TextStyle(
-              color: muted,
-              fontSize: 12,
-              fontFeatures: tabularFigures,
-            ),
-          ),
+        SizedBox(height: MediaQuery.sizeOf(context).height < 670 ? 12 : 22),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final count = Text(
+              '${sub.where((row) => row.value != null).length} / 5',
+              style: const TextStyle(
+                color: muted,
+                fontSize: 12,
+                fontFeatures: tabularFigures,
+              ),
+            );
+            final stacked = constraints.maxWidth < 420;
+            final heading = SectionHeading(
+              '已开副词条',
+              icon: Icons.format_list_bulleted_rounded,
+              trailing: preset == null || stacked
+                  ? count
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const StatTierLegend(),
+                        const SizedBox(
+                          height: 14,
+                          child: VerticalDivider(width: 26),
+                        ),
+                        count,
+                      ],
+                    ),
+            );
+            if (preset == null || !stacked) return heading;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                heading,
+                const StatTierLegend(),
+                const SizedBox(height: 7),
+              ],
+            );
+          },
         ),
-        if (preset != null)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 7),
-            child: StatTierLegend(),
-          ),
         for (final (index, value) in sub.indexed) _subRow(index, value, used),
         if (sub.length < 5)
           OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              backgroundColor: panelElevated,
+              foregroundColor: lightText,
+              minimumSize: Size(0, sub.isEmpty ? 58 : 44),
+              side: const BorderSide(color: lineStrong),
+            ),
             onPressed: () {
               if (allowIncomplete) {
                 onSub([...sub, (stat: null, value: null)]);
@@ -440,7 +470,7 @@ class _EchoAttributeFields extends StatelessWidget {
                 (stat: stat, value: substatRolls[stat]!.first.value),
               ]);
             },
-            icon: const Icon(Icons.add, size: 15),
+            icon: const Icon(Icons.add_rounded, size: 18, color: accent),
             label: const Text('添加副词条'),
           ),
       ],
@@ -816,10 +846,26 @@ class _EchoEditorState extends State<_EchoEditor> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+    insetPadding: EdgeInsets.symmetric(
+      horizontal: MediaQuery.sizeOf(context).width < 480 ? 8 : 24,
+      vertical: 12,
+    ),
     titlePadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-    contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-    title: Text(widget.existing != null ? '编辑声骸' : '新建声骸'),
+    contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+    actionsPadding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+    title: Row(
+      children: [
+        Icon(
+          widget.existing != null
+              ? Icons.edit_outlined
+              : Icons.add_box_outlined,
+          color: accent,
+          size: 21,
+        ),
+        const SizedBox(width: 9),
+        Text(widget.existing != null ? '编辑声骸' : '新建声骸'),
+      ],
+    ),
     content: SizedBox(
       width: 640,
       child: SingleChildScrollView(
@@ -828,63 +874,81 @@ class _EchoEditorState extends State<_EchoEditor> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (_allowScreenshot) ...[
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  OutlinedButton.icon(
-                    key: const ValueKey('echo-editor-screenshot'),
+              GridFields([
+                OutlinedButton.icon(
+                  key: const ValueKey('echo-editor-screenshot'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 51),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    backgroundColor: accentSoftBg,
+                    foregroundColor: accent,
+                    side: const BorderSide(color: accentBorder),
+                  ),
+                  onPressed: _screenshotBusy
+                      ? null
+                      : () => _importScreenshot(
+                          widget.screenshotReader ?? _readScreenshot,
+                        ),
+                  icon: _screenshotBusy
+                      ? const SizedBox.square(
+                          dimension: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.image_search_outlined, size: 19),
+                  label: Text(_screenshotBusy ? '正在识别…' : '截图识别'),
+                ),
+                Tooltip(
+                  message: 'Ctrl+V / ⌘V',
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('echo-editor-paste-screenshot'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 51),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      backgroundColor: panelElevated,
+                    ),
                     onPressed: _screenshotBusy
                         ? null
-                        : () => _importScreenshot(
-                            widget.screenshotReader ?? _readScreenshot,
-                          ),
-                    icon: _screenshotBusy
-                        ? const SizedBox.square(
-                            dimension: 15,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.image_search_outlined, size: 16),
-                    label: Text(_screenshotBusy ? '正在识别…' : '截图识别'),
+                        : () => _importScreenshot(_readClipboardScreenshot),
+                    icon: const Icon(Icons.content_paste_outlined, size: 18),
+                    label: const Text('粘贴截图'),
                   ),
-                  Tooltip(
-                    message: 'Ctrl+V / ⌘V',
-                    child: OutlinedButton.icon(
-                      key: const ValueKey('echo-editor-paste-screenshot'),
-                      onPressed: _screenshotBusy
-                          ? null
-                          : () => _importScreenshot(_readClipboardScreenshot),
-                      icon: const Icon(Icons.content_paste, size: 16),
-                      label: const Text('粘贴截图'),
-                    ),
-                  ),
-                  if (_screenshotSub != null) ...[
-                    Text(
-                      _screenshotLevel == null
-                          ? '强化等级待确认'
-                          : '强化等级 +$_screenshotLevel',
-                      style: const TextStyle(color: muted, fontSize: 12),
-                    ),
-                    if (_screenshotLevel != 25)
-                      TextButton(
-                        onPressed: _screenshotBusy
-                            ? null
-                            : () => setState(() => _screenshotLevel = 25),
-                        child: const Text('按 +25 录入'),
+                ),
+              ], minimumWidth: 112),
+              if (_screenshotSub != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        _screenshotLevel == null
+                            ? '强化等级待确认'
+                            : '强化等级 +$_screenshotLevel',
+                        style: const TextStyle(color: muted, fontSize: 12),
                       ),
-                  ],
-                ],
-              ),
+                      if (_screenshotLevel != 25)
+                        TextButton(
+                          onPressed: _screenshotBusy
+                              ? null
+                              : () => setState(() => _screenshotLevel = 25),
+                          child: const Text('按 +25 录入'),
+                        ),
+                    ],
+                  ),
+                ),
               if (_screenshotError case final error?)
                 Semantics(
                   liveRegion: true,
-                  child: Text(
-                    error,
-                    style: const TextStyle(color: dangerText, fontSize: 12),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      error,
+                      style: const TextStyle(color: dangerText, fontSize: 12),
+                    ),
                   ),
                 ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 18),
             ],
             GridFields([
               Row(
@@ -907,6 +971,10 @@ class _EchoEditorState extends State<_EchoEditor> {
                   ),
                   const SizedBox(width: 8),
                   OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 47),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
                     onPressed: _screenshotBusy ? null : _chooseSpecies,
                     icon: const Icon(Icons.menu_book_outlined, size: 15),
                     label: const Text('从图鉴选择'),
@@ -934,7 +1002,7 @@ class _EchoEditorState extends State<_EchoEditor> {
                 ),
               ),
             ], minimumWidth: 256),
-            const Divider(),
+            const Divider(height: 20),
             IgnorePointer(
               ignoring: _screenshotBusy,
               child: ExcludeFocus(
