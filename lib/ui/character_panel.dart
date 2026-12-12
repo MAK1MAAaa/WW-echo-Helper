@@ -128,20 +128,18 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        margin: const EdgeInsets.only(right: 7),
-                        decoration: BoxDecoration(
-                          color: elementColor(character.attr),
-                          shape: BoxShape.circle,
-                        ),
+                      Icon(
+                        elementIcon(character.attr),
+                        color: elementColor(character.attr),
+                        size: 17,
                       ),
+                      const SizedBox(width: 7),
                       Flexible(
                         child: Text(
                           '${character.name} · ${character.attr}',
                           style: const TextStyle(
                             color: lightText,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -169,9 +167,9 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                 ],
               ),
               if (stats != null) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 10),
                 const StatTierLegend(),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
               ] else
                 const SizedBox(height: 10),
             ],
@@ -185,7 +183,9 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
                 final tierStyle = statTierStyle(tier);
                 return Container(
                   decoration: BoxDecoration(
-                    color: index.isEven ? fieldColor : null,
+                    color: index.isEven
+                        ? fieldColor.withValues(alpha: .64)
+                        : null,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   padding: const EdgeInsets.symmetric(

@@ -8,6 +8,7 @@ import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 
 import '../domain/echo_screenshot.dart';
 import 'echo_encyclopedia.dart';
+import 'echo_screenshot_layout.dart';
 
 part 'echo_screenshot_pixels.dart';
 
@@ -22,12 +23,12 @@ const _level = (left: 1178, top: 98, right: 1215, bottom: 121);
 const _cost = (left: 1001, top: 122, right: 1072, bottom: 146);
 const _primary = (left: 1026, top: 156, right: 1154, bottom: 178);
 
-/// Recognizes the selected Echo on the horizontal equipment detail screen.
+/// Recognizes the selected Echo from the visible equipment detail panel.
 Future<EchoScreenshotDraft> recognizeEchoScreenshot(
   Uint8List image,
   EchoEncyclopedia encyclopedia,
 ) async {
-  final pixels = await _decodeScreenshot(image);
+  final pixels = await normalizeEchoScreenshot(image);
   final recognizer = await _loadRecognizer();
   final crops = <_Crop>[
     _name,
@@ -122,7 +123,9 @@ String _stripColumnNoise(String text, {required bool value}) {
       : stripped;
 }
 
-Future<Uint8List> _decodeScreenshot(Uint8List bytes) async {
+/// Maps an encoded screenshot to the fixed row crops used by the recognizer.
+@visibleForTesting
+Future<Uint8List> normalizeEchoScreenshot(Uint8List bytes) async {
   final ui.Codec codec;
   try {
     // Encoded ImageDescriptor dimensions are unavailable on Flutter Web.
@@ -138,23 +141,73 @@ Future<Uint8List> _decodeScreenshot(Uint8List bytes) async {
   } finally {
     codec.dispose();
   }
+  try {
+    // Search a bounded preview, then sample the original only once for OCR.
+    final factor = math.min(
+      1.0,
+      math.min(2048 / image.width, _screenHeight / image.height),
+    );
+    final width = math.max(1, (image.width * factor).round());
+    final height = math.max(1, (image.height * factor).round());
+    final bounds = ui.Rect.fromLTWH(
+      0,
+      0,
+      image.width.toDouble(),
+      image.height.toDouble(),
+    );
+    final preview = await _renderScreenshot(image, bounds, width, height);
+    final layout = locateEchoScreenshot(preview, width, height);
+    if (width == _screenWidth &&
+        height == _screenHeight &&
+        layout ==
+            const ui.Rect.fromLTWH(
+              0,
+              0,
+              _screenWidth * 1.0,
+              _screenHeight * 1.0,
+            )) {
+      return preview;
+    }
+    final source = ui.Rect.fromLTWH(
+      layout.left * image.width / width,
+      layout.top * image.height / height,
+      layout.width * image.width / width,
+      layout.height * image.height / height,
+    );
+    return await _renderScreenshot(image, source, _screenWidth, _screenHeight);
+  } finally {
+    image.dispose();
+  }
+}
+
+Future<Uint8List> _renderScreenshot(
+  ui.Image image,
+  ui.Rect source,
+  int width,
+  int height,
+) async {
   ui.Image? resized;
   try {
-    if (image.width < 640 ||
-        (image.width / image.height - 16 / 9).abs() > .08) {
-      throw const FormatException('请选择完整的 16:9 横屏声骸详情截图。');
-    }
-    if (image.width != _screenWidth || image.height != _screenHeight) {
+    if (source.left != 0 ||
+        source.top != 0 ||
+        image.width != width ||
+        image.height != height ||
+        source.width != width ||
+        source.height != height) {
+      // A cropped screenshot can cover only part of the template. Map the
+      // supplied pixels to that part and leave all unseen fields transparent.
       final recorder = ui.PictureRecorder();
-      ui.Canvas(recorder).drawImageRect(
+      final canvas = ui.Canvas(recorder);
+      canvas.scale(width / source.width, height / source.height);
+      canvas.translate(-source.left, -source.top);
+      canvas.drawImage(
         image,
-        ui.Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-        const ui.Rect.fromLTWH(0, 0, _screenWidth * 1.0, _screenHeight * 1.0),
+        ui.Offset.zero,
         ui.Paint()..filterQuality = ui.FilterQuality.medium,
       );
       final picture = recorder.endRecording();
       try {
-        resized = await picture.toImage(_screenWidth, _screenHeight);
+        resized = await picture.toImage(width, height);
       } finally {
         picture.dispose();
       }
@@ -166,7 +219,6 @@ Future<Uint8List> _decodeScreenshot(Uint8List bytes) async {
     return rgba.buffer.asUint8List(rgba.offsetInBytes, rgba.lengthInBytes);
   } finally {
     resized?.dispose();
-    image.dispose();
   }
 }
 

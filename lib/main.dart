@@ -423,124 +423,182 @@ class _HomeState extends State<_Home> {
     }
   }
 
-  Widget _header() {
-    final workspace = Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: fieldColor,
-        border: Border.all(color: lineColor),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Wrap(
-        spacing: 4,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (final (index, label) in ['止损计算', '角色配装', '声骸仓库'].indexed)
-            TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(0, 30),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
-                  vertical: 6,
-                ),
-                foregroundColor: _tab == index ? accent : muted,
-                backgroundColor: _tab == index
-                    ? panelElevated
-                    : Colors.transparent,
-                side: _tab == index
-                    ? const BorderSide(color: accentBorder)
-                    : BorderSide.none,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(7),
-                ),
-              ),
-              onPressed: () => setState(() => _tab = index),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: _tab == index ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-    final files = Wrap(
-      spacing: 7,
-      children: [
-        OutlinedButton.icon(
-          onPressed: _busy ? null : _import,
-          icon: const Icon(Icons.file_upload_outlined, size: 15),
-          label: const Text('导入 JSON'),
-        ),
-        OutlinedButton.icon(
-          onPressed: _canEdit ? _export : null,
-          icon: const Icon(Icons.file_download_outlined, size: 15),
-          label: const Text('导出 JSON'),
-        ),
-      ],
-    );
-    return Container(
-      decoration: const BoxDecoration(
-        color: headerColor,
-        border: Border(bottom: BorderSide(color: lineColor)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final brand = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: accentSoftBg,
-                  border: Border.all(color: accentBorder),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(Icons.graphic_eq, color: accent, size: 18),
-              ),
-              const SizedBox(width: 9),
-              const Text(
-                '声骸助手',
-                style: TextStyle(
-                  color: lightText,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
-                  letterSpacing: 0.3,
-                ),
-              ),
-            ],
-          );
-          if (constraints.maxWidth < 560) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _header() => Material(
+    color: headerColor,
+    shape: const Border(bottom: BorderSide(color: lineColor)),
+    child: Center(
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 1264),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final narrow = constraints.maxWidth < 790;
+            final compact = constraints.maxWidth < 340;
+            const tabs = [
+              ('止损计算', Icons.calculate_outlined),
+              ('角色配装', Icons.person_outline_rounded),
+              ('声骸仓库', Icons.inventory_2_outlined),
+            ];
+            const brand = Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [brand, files],
+                CustomPaint(size: Size.square(34), painter: _EchoMark()),
+                SizedBox(width: 11),
+                Text(
+                  '声骸助手',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.1,
+                  ),
                 ),
-                const SizedBox(height: 8),
-                Align(alignment: Alignment.centerLeft, child: workspace),
               ],
             );
-          }
-          return Row(
-            children: [brand, const Spacer(), workspace, const Spacer(), files],
-          );
-        },
+            final navigation = Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (index, tab) in tabs.indexed)
+                  Expanded(
+                    child: Semantics(
+                      selected: index == _tab,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: index == _tab ? accent : muted,
+                          padding: EdgeInsets.zero,
+                          minimumSize: Size(0, narrow ? 46 : 66),
+                          shape: const RoundedRectangleBorder(),
+                        ),
+                        onPressed: () => setState(() => _tab = index),
+                        child: Container(
+                          height: narrow ? 44 : 64,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                width: 2,
+                                color: index == _tab
+                                    ? accent
+                                    : Colors.transparent,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!compact) ...[
+                                Icon(tab.$2, size: 18),
+                                const SizedBox(width: 7),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  tab.$1,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontWeight: index == _tab
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    fontSize: narrow ? 13 : 14,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+            Widget fileAction(
+              String label,
+              IconData icon,
+              VoidCallback? action,
+            ) => compact
+                ? IconButton(
+                    tooltip: label,
+                    onPressed: action,
+                    icon: Icon(icon, size: 19),
+                  )
+                : OutlinedButton.icon(
+                    onPressed: action,
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide.none,
+                      foregroundColor: muted,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    icon: Icon(icon, size: 17),
+                    label: Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  );
+            final files = Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                fileAction(
+                  '导入 JSON',
+                  Icons.file_upload_outlined,
+                  _busy ? null : _import,
+                ),
+                const SizedBox(height: 15, child: VerticalDivider(width: 14)),
+                fileAction(
+                  '导出 JSON',
+                  Icons.file_download_outlined,
+                  _canEdit ? _export : null,
+                ),
+              ],
+            );
+            if (narrow) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 54,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        brand,
+                        Flexible(
+                          child: FittedBox(fit: BoxFit.scaleDown, child: files),
+                        ),
+                      ],
+                    ),
+                  ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 400),
+                    child: navigation,
+                  ),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                const Expanded(child: brand),
+                SizedBox(width: 368, child: navigation),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: files),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
-    );
-  }
+    ),
+  );
 
   Widget _page(Widget body) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+    padding: MediaQuery.sizeOf(context).width < 600
+        ? const EdgeInsets.all(12)
+        : const EdgeInsets.fromLTRB(20, 24, 20, 32),
     child: Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1280),
+        constraints: const BoxConstraints(maxWidth: 1224),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -663,4 +721,35 @@ class _HomeState extends State<_Home> {
       ),
     ),
   );
+}
+
+class _EchoMark extends CustomPainter {
+  const _EchoMark();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    canvas.translate(center.dx, center.dy);
+    final line = Paint()
+      ..color = accent
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.7
+      ..strokeCap = StrokeCap.round;
+    for (final side in [-1.0, 1.0]) {
+      final corner = Path()
+        ..moveTo(-10, 6 * side)
+        ..lineTo(0, 16 * side)
+        ..lineTo(10, 6 * side);
+      canvas.drawPath(corner, line);
+    }
+    line.strokeWidth = 2.8;
+    const heights = [1.0, 3.0, 7.0, 4.0, 9.0, 3.0, 1.0];
+    for (final (index, height) in heights.indexed) {
+      final x = (index - 3) * 4.5;
+      canvas.drawLine(Offset(x, -height), Offset(x, height), line);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EchoMark oldDelegate) => false;
 }

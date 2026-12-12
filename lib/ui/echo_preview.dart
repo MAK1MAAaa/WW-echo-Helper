@@ -75,7 +75,7 @@ class EchoSummaryCard extends StatelessWidget {
             ? warningBorder
             : selected
             ? accent
-            : lineStrong,
+            : lineColor,
       ),
       borderRadius: BorderRadius.circular(10),
     );
@@ -89,12 +89,18 @@ class EchoSummaryCard extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              scoreLabel == null ? scoreText : '$scoreLabel $scoreText',
-              style: const TextStyle(
-                color: accent,
-                fontWeight: FontWeight.w700,
-                fontFeatures: tabularFigures,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  scoreLabel == null ? scoreText : '$scoreLabel $scoreText',
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: scoreLabel == null ? 20 : 15,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: tabularFigures,
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 6),
@@ -102,7 +108,14 @@ class EchoSummaryCard extends StatelessWidget {
           ],
         ),
         if (edit != null)
-          OutlinedButton(onPressed: edit, child: const Text('编辑')),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              minimumSize: const Size(0, 38),
+            ),
+            onPressed: edit,
+            child: const Text('编辑'),
+          ),
       ],
     );
     return Tooltip(
@@ -163,7 +176,12 @@ class EchoSummaryCard extends StatelessWidget {
               customBorder: shape,
               onTap: onSelect ?? () => _showDetails(context),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(10, 9, 10, edit == null ? 8 : 5),
+                padding: EdgeInsets.fromLTRB(
+                  13,
+                  13,
+                  13,
+                  edit == null ? 12 : 10,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
@@ -184,7 +202,7 @@ class EchoSummaryCard extends StatelessWidget {
                         GradeChip('${echo.cost}C'),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 7),
                     Text.rich(
                       TextSpan(
                         children: [
@@ -203,7 +221,7 @@ class EchoSummaryCard extends StatelessWidget {
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, color: muted),
+                      style: const TextStyle(fontSize: 12, color: muted),
                     ),
                     if (warningBadge case final label?) ...[
                       const SizedBox(height: 5),
@@ -237,7 +255,7 @@ class EchoSummaryCard extends StatelessWidget {
             ),
             if (edit != null)
               Container(
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                padding: const EdgeInsets.fromLTRB(13, 8, 13, 11),
                 decoration: BoxDecoration(
                   border: Border(
                     top: BorderSide(color: lineColor.withValues(alpha: 0.7)),

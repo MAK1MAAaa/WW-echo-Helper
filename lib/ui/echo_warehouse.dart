@@ -28,6 +28,7 @@ class EchoWarehousePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Panel(
+    padding: const EdgeInsets.all(22),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -40,7 +41,7 @@ class EchoWarehousePage extends StatelessWidget {
           preset: preset,
           onChanged: onSelectionChanged,
         ),
-        const Divider(height: 22),
+        const Divider(height: 36),
         EchoInventoryView(
           echoes: library.echoes,
           character: character,
@@ -48,7 +49,7 @@ class EchoWarehousePage extends StatelessWidget {
           onEdit: onEdit,
           trailing: FilledButton.icon(
             onPressed: onCreate,
-            icon: const Icon(Icons.add, size: 15),
+            icon: const Icon(Icons.add_rounded, size: 18),
             label: const Text('新建声骸'),
           ),
         ),
