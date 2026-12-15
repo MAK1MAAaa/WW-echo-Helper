@@ -38,54 +38,58 @@ class CharacterFields extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => GridFields([
-    FieldLabel(
-      '角色',
-      SizedBox(
-        height: 39,
-        child: OutlinedButton(
-          key: characterKey,
-          style: OutlinedButton.styleFrom(
-            backgroundColor: context.colors.fieldColor,
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-          ),
-          onPressed: () => _pickCharacter(context),
-          child: Row(
-            children: [
-              Icon(
-                elementIcon(character.attr),
-                color: context.colors.elementColor(character.attr),
-                size: 17,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${character.name} · ${character.attr}',
-                  overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) => GridFields(
+    [
+      FieldLabel(
+        '角色',
+        SizedBox(
+          height: 39,
+          child: OutlinedButton(
+            key: characterKey,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: context.colors.fieldColor,
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+            ),
+            onPressed: () => _pickCharacter(context),
+            child: Row(
+              children: [
+                Icon(
+                  elementIcon(character.attr),
+                  color: context.colors.elementColor(character.attr),
+                  size: 17,
                 ),
-              ),
-              const SizedBox(width: 6),
-              Icon(Icons.search, size: 17, color: context.colors.muted),
-            ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${character.name} · ${character.attr}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(Icons.search, size: 17, color: context.colors.muted),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-    FieldLabel(
-      '评分预设',
-      CompactSelect<String>(
-        key: presetKey,
-        value: preset.file,
-        choices: {
-          for (final option in character.presets) option.file: option.name,
-        },
-        onChanged: (file) => onChanged(
-          character,
-          character.presets.firstWhere((item) => item.file == file),
+      FieldLabel(
+        '评分预设',
+        CompactSelect<String>(
+          key: presetKey,
+          value: preset.file,
+          choices: {
+            for (final option in character.presets) option.file: option.name,
+          },
+          onChanged: (file) => onChanged(
+            character,
+            character.presets.firstWhere((item) => item.file == file),
+          ),
         ),
       ),
-    ),
-  ], availableWidth: availableWidth);
+    ],
+    minimumWidth: 140,
+    availableWidth: availableWidth,
+  );
 }
 
 class _CharacterPicker extends StatefulWidget {
@@ -111,6 +115,7 @@ class _CharacterPickerState extends State<_CharacterPicker> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final narrow = MediaQuery.sizeOf(context).width < 400;
     final query = _search.text.trim().toLowerCase();
     final terms = query.split(RegExp(r'\s+'));
     final matches = [
@@ -123,11 +128,11 @@ class _CharacterPickerState extends State<_CharacterPicker> {
             ))
           character,
     ];
-    return AlertDialog(
-      title: const Text('选择角色'),
+    return PickerDialog(
+      title: '选择角色',
       content: SizedBox(
         width: 400,
-        height: (MediaQuery.sizeOf(context).height * .5).clamp(110, 350),
+        height: (MediaQuery.sizeOf(context).height * .5).clamp(180, 350),
         child: Column(
           children: [
             Row(
@@ -159,9 +164,10 @@ class _CharacterPickerState extends State<_CharacterPicker> {
                 ),
                 const SizedBox(width: 8),
                 SizedBox(
-                  width: 106,
+                  width: narrow ? 92 : 106,
                   child: CompactSelect<String>(
                     key: const ValueKey('character-attribute-filter'),
+                    dense: narrow,
                     value: _attribute,
                     choices: {
                       '': '全部属性',
@@ -221,12 +227,6 @@ class _CharacterPickerState extends State<_CharacterPicker> {
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-      ],
     );
   }
 }

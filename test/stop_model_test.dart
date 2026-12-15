@@ -44,6 +44,26 @@ StopResult analyzeCrit({
 );
 
 void main() {
+  test('止损和参考对比都拒绝不在对应档位内的副词条', () {
+    for (final invalid in const [
+      StatValue('暴击', 999),
+      StatValue('暴击', 6.4),
+      StatValue('攻击', 6.4),
+    ]) {
+      expect(() => analyzeCrit(opened: [invalid]), throwsRangeError);
+      expect(
+        () => compareCompletion(
+          mainRaw: 0,
+          maxScore: 100,
+          weights: critWeights,
+          opened: [invalid],
+          benchmarkScores: [3],
+        ),
+        throwsRangeError,
+      );
+    }
+  });
+
   test('指定一种副词条在五个无放回槽位出现的概率为 5/13', () {
     final result = analyzeCrit();
     expect(result.probability, closeTo(5 / 13, 1e-10));
@@ -73,6 +93,60 @@ void main() {
     expect(result.bestPossibleScore, 5.25);
     expect(result.recoverExperience, 59325);
     expect(result.recoverTuners, 12);
+  });
+
+  test('最后两槽的达标概率与续开成本符合逐档穷举，含临界分和预强化', () {
+    const weights = {'暴击': 1.0, '暴击伤害': .5, '攻击%': .4};
+    final opened = neutral.take(3).toList();
+    final remaining = substatRolls.keys
+        .where((stat) => !opened.any((prop) => prop.stat == stat))
+        .toList();
+    const target = 4.05;
+    for (final strict in [false, true]) {
+      for (final enhanced in [3, 5]) {
+        final result = analyzeCrit(
+          weights: weights,
+          opened: opened,
+          enhancedStage: enhanced,
+          target: target,
+          strictTarget: strict,
+        );
+        final afterFourth = enhanced == 5 ? 142600 : 79100;
+        final stopAtFour =
+            result.restartCost! - afterFourth * .75 - 40 * .30 * 1200;
+        final retryAtFive =
+            result.restartCost! - 142600 * .75 - 50 * .30 * 1200;
+        double probability = 0;
+        double cost = afterFourth - experienceLevels[enhanced] + 12000.0;
+        for (final fourth in remaining) {
+          for (final roll in substatRolls[fourth]!) {
+            final raw = roll.value * (weights[fourth] ?? 0);
+            double conditional = 0;
+            for (final fifth in remaining) {
+              if (fifth == fourth) continue;
+              for (final last in substatRolls[fifth]!) {
+                final score = displayScore(
+                  raw + last.value * (weights[fifth] ?? 0),
+                  100,
+                );
+                if (strict ? score > target : score >= target) {
+                  conditional += last.probability / (remaining.length - 1);
+                }
+              }
+            }
+            final chance = roll.probability / remaining.length;
+            probability += chance * conditional;
+            final continueAtFour =
+                142600 - afterFourth + 12000 + (1 - conditional) * retryAtFive;
+            cost +=
+                chance *
+                (stopAtFour < continueAtFour ? stopAtFour : continueAtFour);
+          }
+        }
+        expect(result.probability, closeTo(probability, 1e-12));
+        expect(result.continueCost, closeTo(cost, 1e-7));
+      }
+    }
   });
 
   test('重开成本随已开词条保持一致，权重改变后重新计算', () {
@@ -108,6 +182,22 @@ void main() {
     expect(tuners.continueCost, lessThan(tuners.stopCost!));
   });
 
+  test('未开词条时只有零强化与新胚子共用续开成本，预强化按实际投入计算', () {
+    const price = 3000.0;
+    final fresh = analyzeCrit(replacementCost: price, target: 0);
+    final enhanced = analyzeCrit(
+      replacementCost: price,
+      target: 0,
+      enhancedStage: 5,
+    );
+    final again = analyzeCrit(replacementCost: price, target: 0);
+    expect(fresh.continueCost, 142600 + 50 * 1200);
+    expect(fresh.restartCost, fresh.continueCost! + price);
+    expect(enhanced.restartCost, fresh.restartCost);
+    expect(enhanced.continueCost, 50 * 1200);
+    expect(again.continueCost, fresh.continueCost);
+  });
+
   test('当前必定达标时，续开只需支付尚未投入的资源', () {
     const replacementCost = 8000.0;
     final result = analyzeCrit(
@@ -122,6 +212,49 @@ void main() {
       closeTo(142600 + 50 * 1200 + replacementCost, 1e-10),
     );
     expect(result.continueCost, closeTo(63500 + 10 * 1200, 1e-10));
+  });
+
+  test('必达时极高的新胚子估价不影响剩余经验和调谐器成本', () {
+    final fresh = analyzeCrit(target: 0, replacementCost: 1e30);
+    final enhanced = analyzeCrit(
+      opened: neutral,
+      enhancedStage: 5,
+      target: 0,
+      replacementCost: 1e30,
+    );
+    expect(fresh.continueCost, 142600 + 50 * 1200);
+    expect(enhanced.continueCost, 10 * 1200);
+  });
+
+  test('刚好达到显示分时，剩余非负词条不引入失败概率和重试成本', () {
+    final result = analyzeCrit(
+      mainRaw: 10,
+      weights: const {'共鸣技能伤害加成': .5},
+      opened: neutral.take(3).toList(),
+      target: 5,
+      replacementCost: 1e30,
+    );
+    expect(result.probability, 1);
+    expect(result.continueCost, 142600 - 39600 + 20 * 1200);
+    final strict = analyzeCrit(
+      mainRaw: 10,
+      weights: const {'共鸣技能伤害加成': .5},
+      opened: neutral.take(3).toList(),
+      target: 5,
+      strictTarget: true,
+    );
+    expect(strict.probability, closeTo(2 / 10, 1e-12));
+  });
+
+  test('极高经验权重不吞掉已经满级声骸的剩余调谐器成本', () {
+    final result = analyzeCrit(
+      opened: neutral,
+      enhancedStage: 5,
+      target: 0,
+      experienceWeight: 1e30,
+    );
+    expect(result.continueCost, 10 * 1200);
+    expect(result.nextExperience, 0);
   });
 
   test('先强化到 +25 时保留实际经验回收并且只需补调谐器', () {

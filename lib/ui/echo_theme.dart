@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/scoring.dart';
@@ -10,7 +12,22 @@ typedef StatTierStyle = ({
   Color border,
 });
 
+const _webFont = 'Echo Han';
+
+// CanvasKit 无法直接使用桌面系统字体，首次绘制前注册本地中文子集。
+Future<void> loadWebFont() async {
+  if (!kIsWeb) return;
+  final loader = FontLoader(_webFont)
+    ..addFont(rootBundle.load('assets/fonts/EchoHan.ttf'));
+  try {
+    await loader.load();
+  } catch (error) {
+    debugPrint('本地中文字体加载失败，使用默认字体。$error');
+  }
+}
+
 const _fontFallback = [
+  if (kIsWeb) _webFont,
   'PingFang SC',
   'Hiragino Sans GB',
   'Microsoft YaHei',

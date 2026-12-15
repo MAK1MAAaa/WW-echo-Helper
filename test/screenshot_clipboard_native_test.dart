@@ -66,6 +66,35 @@ void main() {
     });
   }
 
+  test('读取图片期间草稿被修改时丢弃旧结果，下次粘贴不受影响', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final pending = Completer<Object>();
+    final bytes = Uint8List.fromList([137, 80, 78, 71]);
+    var reads = 0;
+    final received = <Uint8List>[];
+    messenger.setMockMethodCallHandler(_channel, (_) async {
+      if (reads++ == 0) return pending.future;
+      return _platformImage(bytes);
+    });
+    var draft = (name: '原始草稿', cost: 1);
+    final stop = listenForScreenshotPaste(
+      isActive: () => true,
+      draftKey: () => draft,
+      onImage: (image) async => received.add(await image),
+    );
+    addTearDown(stop);
+    await simulateKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await _pressV();
+    draft = (name: '更新后的草稿', cost: 3);
+    pending.complete(_platformImage(bytes));
+    await Future<void>.delayed(Duration.zero);
+    expect(received, isEmpty, reason: '不能覆盖${draft.name}');
+    await _pressV();
+    await simulateKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await Future<void>.delayed(Duration.zero);
+    expect(received, [bytes]);
+  });
+
   test('表单关闭后丢弃正在读取的剪贴板图片', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
 

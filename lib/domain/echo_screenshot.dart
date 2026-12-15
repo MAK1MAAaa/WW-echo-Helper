@@ -1,5 +1,6 @@
 import '../data/echo_encyclopedia.dart';
 import 'echo_rolls.dart';
+import 'echo_text.dart';
 import 'scoring.dart';
 
 typedef EchoOcrText = ({String text, double score});
@@ -34,18 +35,41 @@ class EchoScreenshotSub {
 const _minimumScore = 0.75;
 const _flatStats = {'攻击', '生命', '防御'};
 const _statAliases = {'暴击率': '暴击', '攻击力': '攻击', '生命值': '生命', '防御力': '防御'};
-final _space = RegExp(r'[\s\u3000]+');
-final _nameSeparators = RegExp(r'[\s\u3000·・･•∙:]+');
 final _labelEdge = RegExp(
   r'''^[.,，·。+—\[\]"'“”‘’\-]+|[.,，·。+—\[\]"'“”‘’\-]+$''',
 );
 final _valueEdge = RegExp(r'''^[\["'“”‘’]+|[\]"'“”‘’\-]+$''');
 final _costReading = RegExp(r'^(?:CO[SR]T|C0ST)?([134])$');
 final _levelReading = RegExp(r'^\+?(\d{1,2})$');
+final _dashSeparator = RegExp(r'[-—–]');
 final _levelSuffix = RegExp(r'\+(\d{1,2})$');
 final _percentReading = RegExp(r'^\d+(?:\.\d+)?%$');
 final _integerReading = RegExp(r'^\d+$');
 final _primaryValueSuffix = RegExp(r'\d+(?:\.\d+)?%$');
+
+List<EchoSpecies> matchingEchoSpecies(
+  EchoEncyclopedia encyclopedia,
+  EchoOcrText name,
+) {
+  final readName = _reading(name).replaceAll(_labelEdge, '');
+  if (readName.isEmpty) return const [];
+  final title = readName
+      .replaceFirst(_levelSuffix, '')
+      .replaceAll(_dashSeparator, '·');
+  final nameKey = echoNameKey(title)
+      .replaceFirst(RegExp(r'^(?:異相|昇相)'), '异相')
+      .replaceFirst(RegExp(r'^共[鸣呜]回[响晌]'), '共鸣回响')
+      .replaceFirst(RegExp(r'^共鸣回响呜式'), '共鸣回响鸣式')
+      .replaceFirstMapped(
+        RegExp(r'^(异相|共鸣回响)?梦[魔履厦]'),
+        (match) => (match[1] ?? '') + '梦魇',
+      )
+      .replaceFirst('万四牢朽躯', '万囮牢朽躯')
+      .replaceFirst('格洛玛图', '格洛犸图');
+  return encyclopedia.echoes
+      .where((species) => echoNameKey(species.name) == nameKey)
+      .toList(growable: false);
+}
 
 EchoScreenshotDraft parseEchoScreenshot(
   EchoEncyclopedia encyclopedia, {
@@ -55,14 +79,10 @@ EchoScreenshotDraft parseEchoScreenshot(
   required EchoOcrText primary,
   required List<({EchoOcrText label, EchoOcrText value})> subs,
   EchoOcrText? set,
+  EchoOcrText? setVerification,
 }) {
   final readName = _reading(name).replaceAll(_labelEdge, '');
-  final nameKey = _identityKey(readName.replaceFirst(_levelSuffix, ''))
-      .replaceFirst(RegExp(r'^(?:異相|昇相)'), '异相')
-      .replaceFirst('格洛玛图', '格洛犸图');
-  final nameMatches = encyclopedia.echoes
-      .where((species) => _identityKey(species.name) == nameKey)
-      .toList(growable: false);
+  final nameMatches = matchingEchoSpecies(encyclopedia, name);
   final readCost = int.tryParse(
     _costReading.firstMatch(_reading(cost).toUpperCase())?.group(1) ?? '',
   );
@@ -72,21 +92,29 @@ EchoScreenshotDraft parseEchoScreenshot(
   final species = costMatches.singleOrNull;
   final hasCostConflict = nameMatches.isNotEmpty && costMatches.isEmpty;
   final resolvedCost = hasCostConflict ? null : readCost ?? species?.cost;
-  final primaryType = _parsePrimary(primary, resolvedCost);
+  final primaryType = parseEchoPrimary(primary, resolvedCost);
   final levelText = _reading(level).replaceAll(_valueEdge, '');
   final readLevel = _parseLevel(levelText);
   final titleLevel = _parseLevel(
     _levelSuffix.firstMatch(readName)?.group(1) ?? '',
   );
 
-  final seenStats = <String>{};
+  final positions = <String, int>{};
   final parsedSubs = <EchoScreenshotSub>[];
   for (final row in subs.take(5)) {
-    final parsed = _parseSub(row.label, row.value);
+    final parsed = parseEchoSubstat(row.label, row.value);
     final stat = parsed.stat;
-    parsedSubs.add(
-      stat != null && !seenStats.add(stat) ? const EchoScreenshotSub() : parsed,
-    );
+    final previous = positions[stat];
+    if (previous != null) {
+      // 保留原行号，重复识别时优先保留具有合法数值的那一行。
+      if (parsed.value == null || parsedSubs[previous].value != null) {
+        parsedSubs.add(const EchoScreenshotSub());
+        continue;
+      }
+      parsedSubs[previous] = const EchoScreenshotSub();
+    }
+    if (stat != null) positions[stat] = parsedSubs.length;
+    parsedSubs.add(parsed);
   }
 
   return EchoScreenshotDraft(
@@ -95,7 +123,7 @@ EchoScreenshotDraft parseEchoScreenshot(
         nameMatches.map((entry) => entry.name).toSet().singleOrNull,
     catalogId: species?.id,
     primary: primaryType,
-    setId: _parseSet(encyclopedia, species, set),
+    setId: _parseSet(encyclopedia, species, set, setVerification),
     cost: resolvedCost,
     level: readLevel ?? titleLevel,
     subs: List.unmodifiable(parsedSubs),
@@ -104,24 +132,17 @@ EchoScreenshotDraft parseEchoScreenshot(
 
 String _reading(EchoOcrText reading) {
   if (!reading.score.isFinite || reading.score < _minimumScore) return '';
-  // 截图 OCR 可能混用全角数字、百分号和空格。
-  return String.fromCharCodes(
-    reading.text.runes.map(
-      (rune) => rune >= 0xff01 && rune <= 0xff5e ? rune - 0xfee0 : rune,
-    ),
-  ).replaceAll(_space, '');
+  return compactEchoText(reading.text);
 }
-
-String _identityKey(String value) =>
-    value.replaceAll(_nameSeparators, '').toLowerCase();
 
 String _label(EchoOcrText reading) {
   final label = _reading(reading).replaceAll(_labelEdge, '');
   return _statAliases[label] ?? label;
 }
 
-String? _parsePrimary(EchoOcrText reading, int? cost) {
-  final type = _label(reading).replaceFirst(_primaryValueSuffix, '');
+String? parseEchoPrimary(EchoOcrText reading, int? cost) {
+  final label = _label(reading).replaceFirst(_primaryValueSuffix, '');
+  final type = _statAliases[label] ?? label;
   final stat = _flatStats.contains(type) ? '$type%' : type;
   if (stat == '属性伤害加成') return null;
   final legal = cost == null
@@ -135,7 +156,7 @@ int? _parseLevel(String value) {
   return level != null && level <= 25 ? level : null;
 }
 
-EchoScreenshotSub _parseSub(EchoOcrText label, EchoOcrText value) {
+EchoScreenshotSub parseEchoSubstat(EchoOcrText label, EchoOcrText value) {
   final labelText = _label(label);
   final valueText = _reading(value).replaceAll(_valueEdge, '');
   final isPercent = _percentReading.hasMatch(valueText);
@@ -165,19 +186,45 @@ EchoScreenshotSub _parseSub(EchoOcrText label, EchoOcrText value) {
   );
 }
 
+SonataSet? recognizedSonata(
+  EchoEncyclopedia encyclopedia,
+  EchoOcrText reading,
+) {
+  final name = echoNameKey(_label(reading));
+  return encyclopedia.sets.values
+      .where((set) => echoNameKey(set.name) == name)
+      .singleOrNull;
+}
+
 String? _parseSet(
   EchoEncyclopedia encyclopedia,
   EchoSpecies? species,
   EchoOcrText? reading,
+  EchoOcrText? verification,
 ) {
-  final name = reading == null ? '' : _identityKey(_label(reading));
-  final candidates = encyclopedia.sets.values.where(
-    (set) => _identityKey(set.name) == name,
-  );
-  final candidate = candidates.singleOrNull;
-  if (candidate == null) {
-    return name.isEmpty || name == '全部' ? species?.setIds.singleOrNull : null;
+  if (reading == null || const {'', '全部'}.contains(_label(reading))) {
+    return species?.setIds.singleOrNull;
   }
+  var candidate = recognizedSonata(encyclopedia, reading);
+  if (candidate == null &&
+      species != null &&
+      verification != null &&
+      verification.score >= .85 &&
+      reading.score >= .85) {
+    // 只接受复读一致的已知整词误识，不对其他名称按编辑距离猜测。
+    String? corrected(EchoOcrText text) => switch (_label(text)) {
+      '碎梦亡鬼之魔' || '碎梦亡鬼之院' => '碎梦亡鬼之魇',
+      '焚羽猪魔之影' => '焚羽猎魔之影',
+      _ => null,
+    };
+    final name = corrected(reading);
+    if (name != null && name == corrected(verification)) {
+      candidate = encyclopedia.sets.values
+          .where((set) => set.name == name)
+          .singleOrNull;
+    }
+  }
+  if (candidate == null) return null;
   return species == null || species.setIds.contains(candidate.id)
       ? candidate.id
       : null;

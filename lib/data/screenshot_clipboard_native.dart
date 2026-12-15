@@ -4,7 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pasteboard/pasteboard.dart';
 
+Future<Uint8List?> readScreenshotClipboard() => Pasteboard.image;
+
 void Function() listenForScreenshotPaste({
+  Object? Function()? draftKey,
   required bool Function() isActive,
   required void Function(Future<Uint8List> image) onImage,
 }) {
@@ -19,16 +22,22 @@ void Function() listenForScreenshotPaste({
   var reading = false;
 
   Future<void> readImage() async {
+    // 快捷键也可能是在粘贴文字，等待图片期间表单仍可编辑。
+    final original = draftKey?.call();
     final Uint8List? image;
     try {
-      image = await Pasteboard.image;
+      image = await readScreenshotClipboard();
     } catch (_) {
       // Reading an image is optional during the normal text paste shortcut.
       return;
     } finally {
       reading = false;
     }
-    if (attached && image != null && image.isNotEmpty && isActive()) {
+    if (attached &&
+        image != null &&
+        image.isNotEmpty &&
+        isActive() &&
+        draftKey?.call() == original) {
       onImage(Future.value(image));
     }
   }

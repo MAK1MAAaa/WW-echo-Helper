@@ -5,9 +5,23 @@ import 'package:web/web.dart' as web;
 
 const _imageTypes = {'image/png', 'image/jpeg'};
 
+Future<Uint8List?> readScreenshotClipboard() async {
+  // 权限错误交由编辑器提示，只有成功读取但没有可用图片时才返回 null。
+  final items = await web.window.navigator.clipboard.read().toDart;
+  for (final item in items.toDart) {
+    for (final type in item.types.toDart) {
+      if (!_imageTypes.contains(type.toDart)) continue;
+      final blob = await item.getType(type.toDart).toDart;
+      if (blob.size > 0) return _readBlob(blob);
+    }
+  }
+  return null;
+}
+
 void Function() listenForScreenshotPaste({
   required bool Function() isActive,
   required void Function(Future<Uint8List> image) onImage,
+  Object? Function()? draftKey,
 }) {
   const eventType = 'paste';
   final capture = true.toJS;
@@ -24,7 +38,7 @@ void Function() listenForScreenshotPaste({
       // The browser only exposes the clipboard file during the paste event.
       event.preventDefault();
       event.stopPropagation();
-      onImage(_readFile(file));
+      onImage(_readBlob(file));
       return;
     }
   }.toJS;
@@ -33,5 +47,5 @@ void Function() listenForScreenshotPaste({
   return () => web.document.removeEventListener(eventType, listener, capture);
 }
 
-Future<Uint8List> _readFile(web.File file) async =>
-    (await file.arrayBuffer().toDart).toDart.asUint8List();
+Future<Uint8List> _readBlob(web.Blob blob) async =>
+    (await blob.arrayBuffer().toDart).toDart.asUint8List();

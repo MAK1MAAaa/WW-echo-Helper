@@ -27,8 +27,10 @@ class EchoEncyclopedia {
   EchoEncyclopedia._({
     required this.sets,
     required this.echoesById,
+    required Map<String, SonataSet?> setsByName,
     required Map<(String, int), EchoSpecies?> echoesByNameAndCost,
   }) : echoes = List.unmodifiable(echoesById.values),
+       _setsByName = setsByName,
        _echoesByNameAndCost = echoesByNameAndCost;
 
   factory EchoEncyclopedia.fromJson(Object? raw) {
@@ -39,10 +41,13 @@ class EchoEncyclopedia {
     }
 
     final sets = <String, SonataSet>{};
+    final setsByName = <String, SonataSet?>{};
     for (final item in raw['sets'] as List<Object?>) {
       if (item case {'id': final String id, 'name': final String name}
           when id.isNotEmpty && name.isNotEmpty && !sets.containsKey(id)) {
-        sets[id] = SonataSet(id: id, name: name);
+        final set = SonataSet(id: id, name: name);
+        sets[id] = set;
+        setsByName.update(name, (_) => null, ifAbsent: () => set);
       } else {
         throw const FormatException('合鸣套装图鉴含有无效或重复的条目');
       }
@@ -86,12 +91,14 @@ class EchoEncyclopedia {
     }
     return EchoEncyclopedia._(
       sets: Map.unmodifiable(sets),
+      setsByName: Map.unmodifiable(setsByName),
       echoesById: Map.unmodifiable(echoes),
       echoesByNameAndCost: Map.unmodifiable(echoesByNameAndCost),
     );
   }
 
   final Map<String, SonataSet> sets;
+  final Map<String, SonataSet?> _setsByName;
   final Map<String, EchoSpecies> echoesById;
   final List<EchoSpecies> echoes;
   final Map<(String, int), EchoSpecies?> _echoesByNameAndCost;
@@ -106,6 +113,12 @@ class EchoEncyclopedia {
   String? defaultSetName(Echo echo) =>
       sets[speciesOf(echo)?.setIds.singleOrNull]?.name;
 
+  // 展示可保留旧档中的未知套装名，效果计算仍只接受 setOf 校验过的套装。
+  String? displaySetName(Echo echo) =>
+      sets[echo.setId]?.name ??
+      echo.setName ??
+      (echo.setId == null ? defaultSetName(echo) : null);
+
   SonataSet? setOf(Echo echo) {
     final species = speciesOf(echo);
     if (echo.setId == null && echo.setName == null) {
@@ -113,7 +126,7 @@ class EchoEncyclopedia {
     }
     final set = echo.setId != null
         ? sets[echo.setId]
-        : sets.values.where((set) => set.name == echo.setName).singleOrNull;
+        : _setsByName[echo.setName];
     if (species != null && !species.setIds.contains(set?.id)) return null;
     return set;
   }

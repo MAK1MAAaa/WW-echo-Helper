@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'dart:js_interop';
-import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:web/web.dart' as web;
 
 import '../domain/resource_preference.dart' show balancedResourceMode;
 import '../domain/scoring.dart';
 import 'library.dart';
+import 'library_write_queue.dart';
 
 const _storageKey = 'ww-echo-helper.library';
 const _themeKey = 'ww-echo-helper.theme';
@@ -17,21 +18,20 @@ const _jsonType = XTypeGroup(
   mimeTypes: ['application/json'],
 );
 
-@JS('window.localStorage')
-external _Storage get _localStorage;
+web.Storage get _localStorage => web.window.localStorage;
+
+@JS('navigator.locks')
+external web.LockManager? get _locks;
 
 @JS('window.applyEchoTheme')
 external void _applyEchoTheme(bool dark);
-
-extension type _Storage(JSObject _) implements JSObject {
-  external String? getItem(String key);
-  external void setItem(String key, String value);
-}
 
 class LibraryStore {
   LibraryStore(this.catalog);
 
   final EchoCatalog catalog;
+  String? _snapshot;
+  final _writes = LibraryWriteQueue();
 
   Future<bool> loadDarkMode() async {
     try {
@@ -47,16 +47,38 @@ class LibraryStore {
   }
 
   Future<Library> load() async {
+    await flush();
     final text = _localStorage.getItem(_storageKey);
+    // 保留原文，解析失败后仍可用备份替换未被其他页面改动的损坏档案。
+    _snapshot = text;
     return text == null ? Library.empty() : Library.parse(text, catalog);
   }
 
-  Future<void> save(Library library) async {
-    final text = Library.parse(library.serialize(), catalog).serialize();
-    _localStorage.setItem(_storageKey, text);
+  Future<void> save(Library library) =>
+      _writes.enqueue(() => _writeIfUnchanged(library.validatedJson(catalog)));
+
+  Future<void> _writeIfUnchanged(String text) async {
+    var changed = false;
+    void write() {
+      changed = _localStorage.getItem(_storageKey) != _snapshot;
+      if (changed) return;
+      _localStorage.setItem(_storageKey, text);
+      _snapshot = text;
+    }
+
+    // 支持 Web Locks 时将跨标签页的比较和写入放在同一个独占锁内。
+    final locks = _locks;
+    if (locks == null) {
+      write();
+    } else {
+      await locks.request(_storageKey, write.toJS).toDart;
+    }
+    if (changed) {
+      throw const LibraryChangedException('其他页面已更改或清除声骸库，请刷新页面后重试。');
+    }
   }
 
-  Future<void> flush() async {}
+  Future<void> flush() => _writes.flush();
 
   Future<String?> importJson() async {
     final file = await openFile(acceptedTypeGroups: [_jsonType]);
@@ -75,9 +97,9 @@ class LibraryStore {
     final snapshot = library.copyWith(
       resourceMode: library.resourceMode ?? balancedResourceMode,
     );
-    final text = Library.parse(snapshot.serialize(), catalog).serialize();
+    final text = snapshot.validatedJson(catalog);
     final file = XFile.fromData(
-      Uint8List.fromList(utf8.encode(text)),
+      utf8.encode(text),
       mimeType: 'application/json',
       name: _exportName,
     );

@@ -4,6 +4,7 @@ const _screenWidth = 1280;
 const _screenHeight = 720;
 const _channels = 3;
 const _inputHeight = 48;
+const _shortInputWidth = 192;
 const _minimumInputWidth = 320;
 
 typedef _Crop = ({int left, int top, int right, int bottom});
@@ -41,7 +42,10 @@ _LineTensor? _prepareLine(Uint8List rgba, _Crop area, bool enhance) {
 
   final scaled = _upscale(crop, width, height);
   final resizedWidth = (_inputHeight * width / height).ceil();
-  final tensorWidth = math.max(_minimumInputWidth, resizedWidth);
+  // 数字、等级和短标题无需填充到长中文词条的宽度。
+  final tensorWidth = resizedWidth <= _shortInputWidth
+      ? _shortInputWidth
+      : math.max(_minimumInputWidth, resizedWidth);
   final plane = tensorWidth * _inputHeight;
   final tensor = Float32List(plane * _channels);
   for (var y = 0; y < _inputHeight; y++) {
@@ -109,8 +113,10 @@ Uint8List _upscale(Uint8List input, int width, int height) {
   return result;
 }
 
+// 所有行来自固定尺寸的裁剪框，重复行共用同一组插值位置和权重。
+final _sampleCache = <int, List<List<(int, double)>>>{};
 List<List<(int, double)>> _cubicSamples(int size) =>
-    List.generate(size * 3, (index) {
+    _sampleCache[size] ??= List.generate(size * 3, (index) {
       final source = (index + .5) / 3 - .5;
       final unit = source.floor();
       return [

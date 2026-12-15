@@ -12,6 +12,14 @@ extension EffectSourceStyle on EffectSource {
     EffectSource.resonanceChain => '共鸣链',
   };
 
+  String get tabLabel => switch (this) {
+    EffectSource.inherent => '固有',
+    EffectSource.weapon => '武器',
+    EffectSource.sonata => '合鸣',
+    EffectSource.echo => '声骸',
+    EffectSource.resonanceChain => '共鸣链',
+  };
+
   Color color(EchoPalette colors) => switch (this) {
     EffectSource.inherent => colors.statTierSFg,
     EffectSource.weapon =>
@@ -91,27 +99,97 @@ class _EffectsDialogState extends State<_EffectsDialog> {
           owner.source == EffectSource.resonanceChain ||
           owner.triggersAtResonanceLevel(_resonanceLevel).isNotEmpty,
     );
+    final size = MediaQuery.sizeOf(context);
+    final narrow = size.width < 520;
+    final compact = size.height - MediaQuery.paddingOf(context).vertical < 420;
+    final iconActions =
+        size.width <
+        (compact ? 190 : 150) +
+            150 * MediaQuery.textScalerOf(context).scale(13) / 13;
+    void clear() => setState(() {
+      _selected.clear();
+      _resonanceLevel = 0;
+    });
+    void close() => Navigator.pop(context);
+    final actions = <Widget>[
+      if (_selected.isNotEmpty || _resonanceLevel > 0)
+        if (iconActions)
+          IconButton(
+            tooltip: '清除选择',
+            onPressed: clear,
+            icon: const Icon(Icons.restart_alt, size: 20),
+          )
+        else
+          TextButton(onPressed: clear, child: const Text('清除选择')),
+      if (iconActions)
+        IconButton(
+          tooltip: '关闭',
+          onPressed: close,
+          icon: const Icon(Icons.close, size: 18),
+        )
+      else
+        TextButton(onPressed: close, child: const Text('关闭')),
+      if (canApply)
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (
+            resonanceLevel: _resonanceLevel,
+            selected: _selected.toSet(),
+          )),
+          child: const Text('应用加成'),
+        ),
+    ];
+    final title = Text(
+      narrow || compact
+          ? widget.characterName
+          : '${widget.characterName} · 技能、套装、共鸣链',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
     return DefaultTabController(
       length: EffectSource.values.length,
       child: AlertDialog(
-        title: Text('${widget.characterName} · 技能、套装、共鸣链'),
-        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+        insetPadding: EdgeInsets.symmetric(
+          horizontal: narrow ? 8 : 16,
+          vertical: compact ? 6 : 16,
+        ),
+        titlePadding: compact ? const EdgeInsets.fromLTRB(16, 8, 12, 0) : null,
+        title: compact
+            ? Row(
+                children: [
+                  Expanded(child: title),
+                  ...actions,
+                ],
+              )
+            : title,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: narrow ? 12 : 20,
+          vertical: 8,
+        ),
         content: SizedBox(
           width: 620,
-          height: (MediaQuery.sizeOf(context).height * .63).clamp(140.0, 520.0),
+          height: (size.height * .63).clamp(160.0, 520.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
+                isScrollable: !narrow,
+                tabAlignment: narrow ? TabAlignment.fill : TabAlignment.start,
+                labelPadding: narrow
+                    ? const EdgeInsets.symmetric(horizontal: 2)
+                    : null,
                 tabs: [
                   for (final source in EffectSource.values)
                     Tab(
                       key: ValueKey('loadout-effects-tab-${source.name}'),
-                      child: Text(
-                        source.label,
-                        style: TextStyle(color: source.color(context.colors)),
+                      height: compact ? 36 : 46,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          narrow ? source.tabLabel : source.label,
+                          semanticsLabel: source.label,
+                          maxLines: 1,
+                          style: TextStyle(color: source.color(context.colors)),
+                        ),
                       ),
                     ),
                 ],
@@ -120,40 +198,23 @@ class _EffectsDialogState extends State<_EffectsDialog> {
                 child: TabBarView(
                   children: [
                     for (final source in EffectSource.values)
-                      _tab(source, owners),
+                      _tab(source, owners, compact),
                   ],
                 ),
               ),
             ],
           ),
         ),
-        actions: [
-          if (_selected.isNotEmpty || _resonanceLevel > 0)
-            TextButton(
-              onPressed: () => setState(() {
-                _selected.clear();
-                _resonanceLevel = 0;
-              }),
-              child: const Text('清除选择'),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('关闭'),
-          ),
-          if (canApply)
-            FilledButton(
-              onPressed: () => Navigator.pop(context, (
-                resonanceLevel: _resonanceLevel,
-                selected: _selected.toSet(),
-              )),
-              child: const Text('应用加成'),
-            ),
-        ],
+        actions: compact ? null : actions,
       ),
     );
   }
 
-  Widget _tab(EffectSource source, List<LoadoutEffectOwner> available) {
+  Widget _tab(
+    EffectSource source,
+    List<LoadoutEffectOwner> available,
+    bool compact,
+  ) {
     final owners = available.where((owner) => owner.source == source).toList();
     if (owners.isEmpty) {
       final empty = switch (source) {
@@ -165,14 +226,12 @@ class _EffectsDialogState extends State<_EffectsDialog> {
       };
       return Center(child: Text(empty));
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (source == EffectSource.resonanceChain)
-          Padding(
+    final selector = source == EffectSource.resonanceChain
+        ? Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Wrap(
-              spacing: 6,
+              spacing: 5,
+              runSpacing: 4,
               children: [
                 for (
                   var level = 0;
@@ -181,27 +240,41 @@ class _EffectsDialogState extends State<_EffectsDialog> {
                 )
                   ChoiceChip(
                     key: ValueKey('resonance-level-$level'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
                     label: Text('$level 链'),
                     selected: _resonanceLevel == level,
                     onSelected: (_) => _chooseResonanceLevel(level),
                   ),
               ],
             ),
+          )
+        : null;
+    final inlineSelector = compact && selector != null;
+    final list = ListView(
+      key: PageStorageKey(source),
+      padding: EdgeInsets.only(top: inlineSelector ? 0 : 10, bottom: 10),
+      children: [
+        if (inlineSelector) ...[selector, const SizedBox(height: 8)],
+        for (final (index, owner) in owners.indexed) ...[
+          if (index > 0) const SizedBox(height: 8),
+          LoadoutEffectDetails(
+            owner: owner,
+            resonanceLevel: _resonanceLevel,
+            selected: _selected,
+            onToggle: _toggle,
           ),
-        Expanded(
-          child: ListView.separated(
-            key: PageStorageKey(source),
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            itemCount: owners.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) => LoadoutEffectDetails(
-              owner: owners[index],
-              resonanceLevel: _resonanceLevel,
-              selected: _selected,
-              onToggle: _toggle,
-            ),
-          ),
-        ),
+        ],
+      ],
+    );
+    if (selector == null || compact) return list;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        selector,
+        Expanded(child: list),
       ],
     );
   }

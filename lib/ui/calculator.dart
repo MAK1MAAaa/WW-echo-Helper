@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/echo_encyclopedia.dart';
 import '../data/library.dart';
 import '../domain/resource_preference.dart';
 import '../domain/scoring.dart';
@@ -125,6 +126,7 @@ class CalculatorPage extends StatefulWidget {
     super.key,
     required this.catalog,
     required this.library,
+    this.encyclopedia,
     required this.canEdit,
     required this.onModeChanged,
     required this.onInventoryChanged,
@@ -134,6 +136,7 @@ class CalculatorPage extends StatefulWidget {
 
   final EchoCatalog catalog;
   final Library library;
+  final EchoEncyclopedia? encyclopedia;
   final bool canEdit;
   final ValueChanged<String> onModeChanged;
   final ValueChanged<ResourceInventory> onInventoryChanged;
@@ -151,7 +154,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
   late EchoDraft _draft;
   final _target = TextEditingController(text: '39');
   final _replacement = TextEditingController(text: '0');
-  final _experience = TextEditingController();
+  final _tubeCounts = {
+    for (final tube in EchoTube.values) tube: TextEditingController(),
+  };
   final _tuners = TextEditingController();
   final _referenceIds = ['', ''];
   bool _referenceTarget = false;
@@ -186,19 +191,31 @@ class _CalculatorPageState extends State<CalculatorPage> {
         previous.resourceInventory?.experience !=
             next.resourceInventory?.experience ||
         previous.resourceInventory?.tuners != next.resourceInventory?.tuners;
-    if (inventoryChanged) _syncInventory();
+    // 快速写入失败可能在同一帧内回退，前后库存相同，输入框仍需恢复。
+    _syncInventory();
+    var referencesChanged = false;
+    if (!identical(previous.echoes, next.echoes)) {
+      for (final (index, id) in _referenceIds.indexed) {
+        if (id.isEmpty) continue;
+        final reference = next.echoById(id);
+        if (reference == null) _referenceIds[index] = '';
+        if (previous.echoById(id) != reference) referencesChanged = true;
+      }
+    }
     if (previous.resourceMode != next.resourceMode ||
         (_mode == 'auto' && inventoryChanged) ||
-        _referenceIds.any(
-          (id) =>
-              id.isNotEmpty && _findEcho(previous, id) != _findEcho(next, id),
-        )) {
+        referencesChanged) {
       _invalidateAnalysis();
     }
   }
 
   void _syncInventory() {
-    syncController(_experience, _inventory?.experience?.toString() ?? '');
+    for (final entry in _tubeCounts.entries) {
+      syncController(
+        entry.value,
+        _inventory?.tubes[entry.key]?.toString() ?? '',
+      );
+    }
     syncController(_tuners, _inventory?.tuners?.toString() ?? '');
   }
 
@@ -206,17 +223,16 @@ class _CalculatorPageState extends State<CalculatorPage> {
   void dispose() {
     _target.dispose();
     _replacement.dispose();
-    _experience.dispose();
+    for (final controller in _tubeCounts.values) {
+      controller.dispose();
+    }
     _tuners.dispose();
     super.dispose();
   }
 
-  Echo? _findEcho(Library library, String id) =>
-      library.echoes.where((echo) => echo.id == id).firstOrNull;
-
   List<_Comparison?> _references() => [
     for (final id in _referenceIds)
-      if (_findEcho(widget.library, id) case final echo?)
+      if (widget.library.echoById(id) case final echo?)
         _Comparison(echo, scoreSavedEcho(_preset, echo, _character.attr))
       else
         null,
@@ -270,7 +286,11 @@ class _CalculatorPageState extends State<CalculatorPage> {
     if (_referenceTarget && threshold == null) {
       validationMessage = '请选择参考声骸';
     } else if (tunerWeight == null) {
-      validationMessage = '请填写背包经验和调谐器数量';
+      final missing = [
+        if (_inventory?.experience == null) '密音筒',
+        if (_inventory?.tuners == null) '调谐器',
+      ];
+      validationMessage = '请填写${missing.join('和')}数量';
     } else if (target == null ||
         !target.isFinite ||
         target < 0 ||
@@ -338,18 +358,33 @@ class _CalculatorPageState extends State<CalculatorPage> {
     }
   }
 
-  void _changeStock(String text, {required bool experience}) {
-    final value = int.tryParse(text);
-    if (text.isNotEmpty && (value == null || value > maxInventoryQuantity)) {
+  void _changeStock({required bool editingTube}) {
+    final previous = _inventory;
+    try {
+      final tuners = _tuners.text.isEmpty ? null : int.parse(_tuners.text);
+      if (tuners != null && tuners > maxInventoryQuantity) {
+        _syncInventory();
+        return;
+      }
+      final tubes = {
+        for (final entry in _tubeCounts.entries)
+          if (entry.value.text.isNotEmpty)
+            entry.key: int.parse(entry.value.text),
+      };
+      // 旧档只保存了总经验，修改调谐器时不能将其清空或重复计入。
+      final keepLegacy =
+          !editingTube &&
+          tubes.isEmpty &&
+          previous != null &&
+          previous.tubes.isEmpty;
+      widget.onInventoryChanged(
+        keepLegacy
+            ? ResourceInventory(experience: previous.experience, tuners: tuners)
+            : ResourceInventory.fromTubes(tubes: tubes, tuners: tuners),
+      );
+    } on FormatException {
       _syncInventory();
-      return;
     }
-    widget.onInventoryChanged(
-      ResourceInventory(
-        experience: experience ? value : _inventory?.experience,
-        tuners: experience ? _inventory?.tuners : value,
-      ),
-    );
   }
 
   Widget _numericField(
@@ -374,26 +409,96 @@ class _CalculatorPageState extends State<CalculatorPage> {
   Widget _stockField(
     String label,
     TextEditingController controller, {
-    required bool experience,
+    EchoTube? tube,
   }) => FieldLabel(
     label,
     TextField(
+      key: ValueKey(tube == null ? 'stop-tuners' : 'stop-tube-${tube.name}'),
       controller: controller,
       enabled: widget.canEdit,
       style: const TextStyle(fontSize: 13, fontFeatures: tabularFigures),
-      decoration: const InputDecoration(
-        constraints: BoxConstraints.tightFor(height: 39),
+      decoration: InputDecoration(
+        constraints: const BoxConstraints(minHeight: 39),
+        hintText: '—',
+        suffixIconConstraints: const BoxConstraints(),
+        suffixIcon: tube == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(right: 9),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Text(
+                    '×${amountText(tube.experience)}',
+                    style: TextStyle(
+                      fontFeatures: tabularFigures,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: switch (tube) {
+                        EchoTube.premium => context.colors.statTierSFg,
+                        EchoTube.advanced => context.colors.statTierAFg,
+                        EchoTube.medium => context.colors.elementColor('冷凝'),
+                        EchoTube.basic => context.colors.positiveColor,
+                      },
+                    ),
+                  ),
+                ),
+              ),
       ),
       keyboardType: TextInputType.number,
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      onChanged: (text) => _changeStock(text, experience: experience),
+      textInputAction: tube == null
+          ? TextInputAction.done
+          : TextInputAction.next,
+      inputFormatters: [
+        TextInputFormatter.withFunction(
+          (old, next) => RegExp(r'^[0-9]*$').hasMatch(next.text) ? next : old,
+        ),
+      ],
+      onChanged: (_) => _changeStock(editingTube: tube != null),
     ),
   );
+
+  Widget _inventoryFields() {
+    final automatic = _automatic;
+    final inventory = _inventory;
+    final experience = inventory?.experience;
+    final legacy =
+        inventory != null && experience != null && inventory.tubes.isEmpty;
+    final minWidth =
+        108.0 * math.max(1.0, MediaQuery.textScalerOf(context).scale(13) / 13);
+    Widget pair(Iterable<EchoTube> tubes) => GridFields([
+      for (final tube in tubes)
+        _stockField(tube.label, _tubeCounts[tube]!, tube: tube),
+    ], minimumWidth: minWidth);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GridFields([
+          pair(EchoTube.values.take(2)),
+          pair(EchoTube.values.skip(2)),
+        ], minimumWidth: minWidth * 2 + GridFields.gap),
+        const SizedBox(height: 12),
+        GridFields([
+          FieldLabel(
+            legacy ? '原有经验' : '声骸经验合计',
+            _ValueBox(
+              experience == null ? '—' : amountText(experience),
+              highlighted: experience != null,
+            ),
+          ),
+          _stockField('剩余调谐器', _tuners),
+          FieldLabel(
+            '自动判断',
+            _ValueBox(automatic?.title ?? '—', highlighted: automatic != null),
+          ),
+        ], minimumWidth: minWidth),
+      ],
+    );
+  }
 
   Widget _settings(List<_Comparison?> selected) {
     final colors = context.colors;
     final threshold = _threshold(selected);
-    final automatic = _automatic;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -503,18 +608,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
                 ],
               ),
               if (_mode == 'auto') ...[
-                const SizedBox(height: 9),
-                GridFields([
-                  _stockField('剩余声骸经验', _experience, experience: true),
-                  _stockField('剩余调谐器', _tuners, experience: false),
-                  FieldLabel(
-                    '自动判断',
-                    _ValueBox(
-                      automatic?.title ?? '—',
-                      highlighted: automatic != null,
-                    ),
-                  ),
-                ]),
+                const SizedBox(height: 14),
+                _inventoryFields(),
               ],
             ],
           ),
@@ -530,26 +625,19 @@ class _CalculatorPageState extends State<CalculatorPage> {
         .toList();
     final id = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('选择参考声骸 ${index + 1}'),
+      builder: (context) => PickerDialog(
+        title: '选择参考声骸 ${index + 1}',
         content: SizedBox(
           width: 760,
-          child: SingleChildScrollView(
-            child: EchoInventoryView(
-              echoes: echoes,
-              character: _character,
-              preset: _preset,
-              selectedId: _referenceIds[index],
-              onSelect: (echo) => Navigator.pop(context, echo.id),
-            ),
+          child: EchoInventoryView(
+            echoes: echoes,
+            encyclopedia: widget.encyclopedia,
+            character: _character,
+            preset: _preset,
+            selectedId: _referenceIds[index],
+            onSelect: (echo) => Navigator.pop(context, echo.id),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-        ],
       ),
     );
     if (!mounted || id == null || id == _referenceIds[index]) return;
@@ -605,6 +693,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
         EchoSummaryCard(
           key: ValueKey('stop-reference-echo-$index'),
           echo: reference.echo,
+          setNameOverride: widget.encyclopedia?.displaySetName(reference.echo),
           score: reference.rating,
           preset: _preset,
           attr: _character.attr,
@@ -825,13 +914,16 @@ class _ValueBox extends StatelessWidget {
           color: highlighted ? colors.accentBorder : colors.lineColor,
         ),
       ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: highlighted ? colors.accent : colors.muted,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          fontFeatures: tabularFigures,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          text,
+          style: TextStyle(
+            color: highlighted ? colors.accent : colors.muted,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            fontFeatures: tabularFigures,
+          ),
         ),
       ),
     );

@@ -22,36 +22,44 @@ import 'ui/echo_warehouse.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final webFont = loadWebFont();
   final EchoCatalog catalog;
   final EchoEncyclopedia encyclopedia;
   final CharacterStatsCatalog characterStats;
   final WeaponCatalog weapons;
   final LoadoutEffectsCatalog loadoutEffects;
   try {
-    final source = await rootBundle.loadString(
-      'data/loping151_builtin_weights.json',
-    );
-    catalog = EchoCatalog.fromJson(jsonDecode(source));
-    encyclopedia = EchoEncyclopedia.fromJson(
-      jsonDecode(await rootBundle.loadString('data/echo_catalog.json')),
-    );
-    characterStats = CharacterStatsCatalog.fromJson(
-      jsonDecode(await rootBundle.loadString('data/character_stats.json')),
-    );
-    weapons = WeaponCatalog.fromJson(
-      jsonDecode(await rootBundle.loadString('data/weapon_catalog.json')),
-    );
-    final effects = await Future.wait([
-      rootBundle.loadString('data/loadout_character_effects.json'),
-      rootBundle.loadString('data/loadout_weapon_effects.json'),
-      rootBundle.loadString('data/loadout_echo_effects.json'),
+    Future<Object?> data(String name) async =>
+        jsonDecode(await rootBundle.loadString('data/$name.json'));
+
+    final [
+      weights,
+      echoes,
+      stats,
+      weaponData,
+      characters,
+      skills,
+      sonatas,
+    ] = await Future.wait([
+      data('loping151_builtin_weights'),
+      data('echo_catalog'),
+      data('character_stats'),
+      data('weapon_catalog'),
+      data('loadout_character_effects'),
+      data('loadout_weapon_effects'),
+      data('loadout_echo_effects'),
     ]);
+    catalog = EchoCatalog.fromJson(weights);
+    encyclopedia = EchoEncyclopedia.fromJson(echoes);
+    characterStats = CharacterStatsCatalog.fromJson(stats);
+    weapons = WeaponCatalog.fromJson(weaponData);
     loadoutEffects = LoadoutEffectsCatalog.fromJson(
-      characterData: jsonDecode(effects[0]),
-      weaponData: jsonDecode(effects[1]),
-      echoData: jsonDecode(effects[2]),
+      characterData: characters,
+      weaponData: skills,
+      echoData: sonatas,
     );
   } catch (error) {
+    await webFont;
     runApp(
       MaterialApp(
         title: '声骸助手',
@@ -62,14 +70,15 @@ Future<void> main() async {
     return;
   }
   final store = LibraryStore(catalog);
-  final darkMode = await store.loadDarkMode();
+  final darkMode = store.loadDarkMode();
   var library = Library.empty();
   String? loadError;
   try {
     library = await store.load();
   } catch (error) {
-    loadError = error.toString();
+    loadError = displayError(error);
   }
+  await webFont;
   runApp(
     EchoHelperApp(
       catalog: catalog,
@@ -79,7 +88,7 @@ Future<void> main() async {
       loadoutEffects: loadoutEffects,
       store: store,
       initialLibrary: library,
-      initialDarkMode: darkMode,
+      initialDarkMode: await darkMode,
       loadError: loadError,
     ),
   );
@@ -172,26 +181,40 @@ enum _ImportChoice { merge, replace }
 
 class _HomeState extends State<_Home> {
   final _random = Random.secure();
-  late Library _library;
+  late final ValueNotifier<Library> _current;
+  Library get _library => _current.value;
   late Library _saved;
   late Character _loadoutCharacter;
   late ScoringPreset _loadoutPreset;
   late String? _loadError;
   late final AppLifecycleListener _lifecycle;
   bool _busy = false;
+  Future<void>? _latestWrite;
   int _tab = 0;
+  final _visitedTabs = {0};
 
   @override
   void initState() {
     super.initState();
-    _library = _saved = widget.initialLibrary;
+    _saved = widget.initialLibrary;
+    _current = ValueNotifier(_saved);
     _loadoutCharacter = initialCharacter(widget.catalog);
     _loadoutPreset = _loadoutCharacter.presets.first;
     _loadError = widget.loadError;
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
-        await widget.store.flush();
-        return AppExitResponse.exit;
+        try {
+          // 保存队列允许失败后继续写入，退出时需要等到表单收到实际结果。
+          while (_latestWrite != null) {
+            await _latestWrite;
+          }
+          await widget.store.flush();
+          return _busy || _latestWrite != null
+              ? AppExitResponse.cancel
+              : AppExitResponse.exit;
+        } catch (_) {
+          return AppExitResponse.cancel;
+        }
       },
     );
   }
@@ -199,6 +222,7 @@ class _HomeState extends State<_Home> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _current.dispose();
     super.dispose();
   }
 
@@ -248,6 +272,8 @@ class _HomeState extends State<_Home> {
               Expanded(
                 child: Text(
                   message,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: error
                         ? context.colors.dangerText
@@ -261,43 +287,54 @@ class _HomeState extends State<_Home> {
       );
   }
 
-  Future<bool> _save(
+  Future<bool> _save(LibraryMutation update, {bool optimistic = false}) async {
+    if (!_canEdit) return false;
+    try {
+      await _persist(update, optimistic: optimistic);
+      return true;
+    } catch (error) {
+      _notify('保存失败。${displayError(error)}', error: true);
+      return false;
+    }
+  }
+
+  Future<void> _persist(
     LibraryMutation update, {
     bool optimistic = false,
-    bool replaceDamaged = false,
-    String? message,
   }) async {
-    if (_busy || (_loadError != null && !replaceDamaged)) return false;
     Library? candidate;
+    Future<void>? write;
     try {
       candidate = update(_library);
-      if (identical(candidate, _library)) return true;
+      if (identical(candidate, _library)) return;
       final next = candidate;
-      setState(() {
-        if (optimistic) {
-          _library = next;
-        } else {
-          _busy = true;
-        }
-      });
-      await widget.store.save(next);
+      if (optimistic) {
+        // 逐字输入背包余量时只刷新止损页，避免重建已访问的配装和仓库。
+        assert(
+          identical(next.echoes, _library.echoes) &&
+              identical(next.loadouts, _library.loadouts),
+        );
+        _current.value = next;
+      } else {
+        setState(() => _busy = true);
+      }
+      write = _latestWrite = widget.store.save(next);
+      await write;
       _saved = next;
-      if (!mounted) return true;
+      if (!mounted) return;
       if (!optimistic) {
         setState(() {
-          _library = next;
+          _current.value = next;
           _loadError = null;
         });
       }
-      if (message != null) _notify(message);
-      return true;
-    } catch (error) {
-      if (mounted && (!optimistic || identical(_library, candidate))) {
-        setState(() => _library = _saved);
+    } catch (_) {
+      if (mounted && optimistic && identical(_library, candidate)) {
+        _current.value = _saved;
       }
-      _notify('保存失败。$error', error: true);
-      return false;
+      rethrow;
     } finally {
+      if (identical(_latestWrite, write)) _latestWrite = null;
       if (mounted && !optimistic && _busy) setState(() => _busy = false);
     }
   }
@@ -322,10 +359,48 @@ class _HomeState extends State<_Home> {
       encyclopedia: widget.encyclopedia,
       existing: existing,
       initial: initial,
+      maxCost: existing == null
+          ? costs.last
+          : _library.maxCostForEcho(existing.id),
+      onCommit: (edit) => _commitEdit(edit, existing),
+      onReload: () => _reloadForEditor(existing),
     );
-    if (!mounted || result == null) return;
+    if (result != null) _notify(result.delete ? '声骸已删除' : '声骸已保存');
+  }
+
+  Future<EchoReloadResult> _reloadForEditor(Echo? original) async {
+    setState(() => _busy = true);
+    try {
+      final latest = await widget.store.load();
+      if (mounted) {
+        setState(() {
+          _current.value = _saved = latest;
+          _loadError = null;
+        });
+      }
+      if (original == null) return (copyId: null, maxCost: costs.last);
+      if (!latest.containsUnchangedEcho(original)) {
+        return (copyId: _newId(), maxCost: costs.last);
+      }
+      return (copyId: null, maxCost: latest.maxCostForEcho(original.id));
+    } catch (error) {
+      // 读取失败也可能更新存储快照，禁止旧档案以此为基础继续写入。
+      if (mounted) setState(() => _loadError = displayError(error));
+      rethrow;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _commitEdit(EchoEditResult result, Echo? existing) async {
+    if (!_canEdit) throw const FormatException('档案暂时无法写入，请稍后重试。');
+    if (existing != null &&
+        (result.delete || result.echo?.id == existing.id) &&
+        !_library.containsUnchangedEcho(existing)) {
+      throw const LibraryChangedException('原声骸已更改或删除。');
+    }
     if (result.delete && existing != null) {
-      await _save((current) {
+      await _persist((current) {
         final loadouts = [
           for (final loadout in current.loadouts)
             Loadout(
@@ -349,16 +424,15 @@ class _HomeState extends State<_Home> {
               )
               .toList(),
         );
-      }, message: '声骸已删除');
+      });
     } else if (result.echo case final echo?) {
-      await _save(
+      await _persist(
         (current) => current.copyWith(
           echoes: [
-            if (existing == null) echo,
+            if (echo.id != existing?.id) echo,
             for (final item in current.echoes) item.id == echo.id ? echo : item,
           ],
         ),
-        message: '声骸已保存',
       );
     }
   }
@@ -371,6 +445,8 @@ class _HomeState extends State<_Home> {
 
   Future<void> _import() async {
     if (_busy) return;
+    // 选文件到确认导入之间也不能打开基于旧档案的编辑器。
+    setState(() => _busy = true);
     try {
       final text = await widget.store.importJson();
       if (!mounted || text == null) return;
@@ -380,6 +456,7 @@ class _HomeState extends State<_Home> {
       final choice = await showDialog<_ImportChoice>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: const Text('导入声骸库'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -452,14 +529,16 @@ class _HomeState extends State<_Home> {
       );
       if (!mounted || choice == null) return;
       final replace = choice == _ImportChoice.replace;
-      await _save(
+      if (!replace && _loadError != null) return;
+      await _persist(
         (current) =>
             replace ? incoming : current.merge(incoming, widget.catalog),
-        replaceDamaged: replace,
-        message: '声骸库已导入',
       );
+      _notify('声骸库已导入');
     } catch (error) {
-      _notify('导入失败。$error', error: true);
+      _notify('导入失败。${displayError(error)}', error: true);
+    } finally {
+      if (mounted && _busy) setState(() => _busy = false);
     }
   }
 
@@ -468,7 +547,7 @@ class _HomeState extends State<_Home> {
     try {
       if (await widget.store.exportJson(_library)) _notify('声骸库已导出');
     } catch (error) {
-      _notify('导出失败。$error', error: true);
+      _notify('导出失败。${displayError(error)}', error: true);
     }
   }
 
@@ -526,7 +605,10 @@ class _HomeState extends State<_Home> {
                           minimumSize: Size(0, narrow ? 46 : 66),
                           shape: const RoundedRectangleBorder(),
                         ),
-                        onPressed: () => setState(() => _tab = index),
+                        onPressed: () => setState(() {
+                          _tab = index;
+                          _visitedTabs.add(index);
+                        }),
                         child: Container(
                           height: narrow ? 44 : 64,
                           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -670,11 +752,12 @@ class _HomeState extends State<_Home> {
     ),
   );
 
-  Widget _page(Widget body) => SingleChildScrollView(
-    padding: MediaQuery.sizeOf(context).width < 600
+  Widget _page(Widget body, {bool scrollsInternally = false}) {
+    final padding = MediaQuery.sizeOf(context).width < 600
         ? const EdgeInsets.all(12)
-        : const EdgeInsets.fromLTRB(20, 24, 20, 32),
-    child: Center(
+        : const EdgeInsets.fromLTRB(20, 24, 20, 32);
+    final content = Align(
+      alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1224),
         child: Column(
@@ -699,6 +782,8 @@ class _HomeState extends State<_Home> {
                     Expanded(
                       child: Text(
                         '本地档案读取失败，可通过 JSON 恢复。$error',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: context.colors.warningText),
                       ),
                     ),
@@ -707,12 +792,15 @@ class _HomeState extends State<_Home> {
               ),
               const SizedBox(height: 11),
             ],
-            body,
+            if (scrollsInternally) Flexible(child: body) else body,
           ],
         ),
       ),
-    ),
-  );
+    );
+    return scrollsInternally
+        ? Padding(padding: padding, child: content)
+        : SingleChildScrollView(padding: padding, child: content);
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -726,72 +814,84 @@ class _HomeState extends State<_Home> {
               sizing: StackFit.expand,
               children: [
                 _page(
-                  CalculatorPage(
-                    catalog: widget.catalog,
-                    library: _library,
-                    canEdit: _canEdit,
-                    onModeChanged: (mode) => unawaited(
-                      _save(
-                        (current) => current.copyWith(resourceMode: mode),
-                        optimistic: true,
+                  ValueListenableBuilder<Library>(
+                    valueListenable: _current,
+                    builder: (context, library, _) => CalculatorPage(
+                      encyclopedia: widget.encyclopedia,
+                      catalog: widget.catalog,
+                      library: library,
+                      canEdit: _canEdit,
+                      onModeChanged: (mode) => unawaited(
+                        _save(
+                          (current) => current.copyWith(resourceMode: mode),
+                          optimistic: true,
+                        ),
+                      ),
+                      onInventoryChanged: (inventory) => unawaited(
+                        _save(
+                          (current) =>
+                              current.copyWith(resourceInventory: inventory),
+                          optimistic: true,
+                        ),
+                      ),
+                      onSaveEcho: (draft, attr, preset) => unawaited(
+                        _openEditor(attr, initial: draft, preset: preset),
+                      ),
+                      onEditEcho: (echo, attr, preset) => unawaited(
+                        _openEditor(attr, existing: echo, preset: preset),
                       ),
                     ),
-                    onInventoryChanged: (inventory) => unawaited(
-                      _save(
-                        (current) =>
-                            current.copyWith(resourceInventory: inventory),
-                        optimistic: true,
-                      ),
-                    ),
-                    onSaveEcho: (draft, attr, preset) => unawaited(
-                      _openEditor(attr, initial: draft, preset: preset),
-                    ),
-                    onEditEcho: (echo, attr, preset) => unawaited(
-                      _openEditor(attr, existing: echo, preset: preset),
-                    ),
                   ),
                 ),
-                _page(
-                  CollectionPage(
-                    catalog: widget.catalog,
-                    encyclopedia: widget.encyclopedia,
-                    characterStats: widget.characterStats,
-                    weapons: widget.weapons,
-                    loadoutEffects: widget.loadoutEffects,
-                    library: _library,
-                    character: _loadoutCharacter,
-                    preset: _loadoutPreset,
-                    canEdit: _canEdit,
-                    onSelectionChanged: _selectLoadout,
-                    onMutate: _save,
+                if (!_visitedTabs.contains(1))
+                  const SizedBox.shrink()
+                else
+                  _page(
+                    CollectionPage(
+                      catalog: widget.catalog,
+                      encyclopedia: widget.encyclopedia,
+                      characterStats: widget.characterStats,
+                      weapons: widget.weapons,
+                      loadoutEffects: widget.loadoutEffects,
+                      library: _library,
+                      character: _loadoutCharacter,
+                      preset: _loadoutPreset,
+                      canEdit: _canEdit,
+                      onSelectionChanged: _selectLoadout,
+                      onMutate: _save,
+                    ),
                   ),
-                ),
-                _page(
-                  EchoWarehousePage(
-                    library: _library,
-                    catalog: widget.catalog,
-                    character: _loadoutCharacter,
-                    preset: _loadoutPreset,
-                    onSelectionChanged: _selectLoadout,
-                    onCreate: _canEdit
-                        ? () => unawaited(
-                            _openEditor(
-                              _loadoutCharacter.attr,
-                              preset: _loadoutPreset,
-                            ),
-                          )
-                        : null,
-                    onEdit: _canEdit
-                        ? (echo) => unawaited(
-                            _openEditor(
-                              _loadoutCharacter.attr,
-                              existing: echo,
-                              preset: _loadoutPreset,
-                            ),
-                          )
-                        : null,
+                if (!_visitedTabs.contains(2))
+                  const SizedBox.shrink()
+                else
+                  _page(
+                    EchoWarehousePage(
+                      encyclopedia: widget.encyclopedia,
+                      library: _library,
+                      catalog: widget.catalog,
+                      character: _loadoutCharacter,
+                      preset: _loadoutPreset,
+                      onSelectionChanged: _selectLoadout,
+                      onCreate: _canEdit
+                          ? () => unawaited(
+                              _openEditor(
+                                _loadoutCharacter.attr,
+                                preset: _loadoutPreset,
+                              ),
+                            )
+                          : null,
+                      onEdit: _canEdit
+                          ? (echo) => unawaited(
+                              _openEditor(
+                                _loadoutCharacter.attr,
+                                existing: echo,
+                                preset: _loadoutPreset,
+                              ),
+                            )
+                          : null,
+                    ),
+                    scrollsInternally: true,
                   ),
-                ),
               ],
             ),
           ),
