@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/echo_text.dart';
 import '../domain/loadout_effects.dart';
 import '../domain/weapon_catalog.dart';
 import 'components.dart';
@@ -128,18 +129,11 @@ class WeaponHoverPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tooltip(
-    textStyle: TextStyle(
-      color: context.colors.primaryText,
-      fontSize: 12,
-      height: 1.4,
-    ),
     richMessage: WidgetSpan(
       child: DefaultTextStyle(
-        style: TextStyle(
-          color: context.colors.primaryText,
-          fontSize: 12,
-          height: 1.4,
-        ),
+        style:
+            TooltipTheme.of(context).textStyle ??
+            DefaultTextStyle.of(context).style,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 330),
           child: Column(
@@ -211,34 +205,48 @@ class _WeaponPicker extends StatefulWidget {
 }
 
 class _WeaponPickerState extends State<_WeaponPicker> {
-  String _query = '';
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final query = _query.trim().toLowerCase();
+    final query = echoNameKey(_search.text);
     final matching = [
       for (final weapon in widget.weapons)
         if (widget.signatureOwner(weapon) case final owner
-            when weapon.name.toLowerCase().contains(query) ||
-                (owner != null && '${owner}专武'.toLowerCase().contains(query)))
+            when echoNameKey(weapon.name).contains(query) ||
+                (owner != null && echoNameKey('${owner}专武').contains(query)))
           (weapon: weapon, owner: owner),
     ];
-    return AlertDialog(
-      title: const Text('选择武器'),
+    return PickerDialog(
+      title: '选择武器',
       content: SizedBox(
         width: 470,
-        height: (MediaQuery.sizeOf(context).height * .56).clamp(128, 410),
+        height: (MediaQuery.sizeOf(context).height * .56).clamp(180, 410),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TextField(
               key: const ValueKey('loadout-weapon-search'),
               autofocus: true,
-              decoration: const InputDecoration(
+              controller: _search,
+              decoration: InputDecoration(
                 labelText: '搜索武器或专武角色',
-                prefixIcon: Icon(Icons.search, size: 16),
+                prefixIcon: const Icon(Icons.search, size: 16),
+                suffixIcon: _search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: '清除搜索',
+                        icon: const Icon(Icons.close, size: 16),
+                        onPressed: () => setState(_search.clear),
+                      ),
               ),
-              onChanged: (value) => setState(() => _query = value),
+              onChanged: (_) => setState(() {}),
               onSubmitted: (_) {
                 if (matching.length == 1)
                   Navigator.pop(context, matching.single.weapon.id);
@@ -277,18 +285,13 @@ class _WeaponPickerState extends State<_WeaponPicker> {
           ],
         ),
       ),
-      actions: [
-        if (widget.selectedId != null)
-          TextButton(
-            key: const ValueKey('loadout-weapon-clear'),
-            onPressed: () => Navigator.pop(context, ''),
-            child: const Text('卸下武器'),
-          ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
-        ),
-      ],
+      extraAction: widget.selectedId != null
+          ? TextButton(
+              key: const ValueKey('loadout-weapon-clear'),
+              onPressed: () => Navigator.pop(context, ''),
+              child: const Text('卸下武器'),
+            )
+          : null,
     );
   }
 }

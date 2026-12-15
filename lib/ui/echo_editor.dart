@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:math' show max;
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/echo_encyclopedia.dart';
 import '../data/echo_screenshot_ocr.dart';
+import '../data/library.dart' show LibraryChangedException;
 import '../data/screenshot_clipboard.dart';
 import '../domain/echo_rolls.dart';
 import '../domain/echo_screenshot.dart';
@@ -213,9 +216,15 @@ class _EchoAttributeFields extends StatelessWidget {
     BuildContext context,
     int index,
     _SubFieldValue value,
-    Set<String> used,
-  ) {
+    Set<String> used, {
+    required double width,
+    required double extra,
+  }) {
     const emptyValue = -1.0;
+    final compact = width < 320;
+    // 为最长的词条名、小数百分比和强化等级预留放大后的文字宽度。
+    final stacked = width < (compact ? 280 : 316) + extra * 15;
+    final fieldWidth = width - (compact ? 148 : 166) - extra * 7;
     final currentStat = value.stat;
     final tiers = substatRolls[currentStat] ?? const <RollTier>[];
     final tier = currentStat == null
@@ -227,8 +236,88 @@ class _EchoAttributeFields extends StatelessWidget {
       value: number == emptyValue ? null : number,
     ));
 
+    final badge = Container(
+      width: (compact ? 32 : 36) + extra * 3,
+      height: 26 + extra,
+      margin: EdgeInsets.only(right: compact ? 4 : 6),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: tierStyle?.bg ?? context.colors.fieldColor,
+        border: Border.all(
+          color: tierStyle?.border ?? context.colors.lineColor,
+        ),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        '+${(index + 1) * 5}',
+        style: TextStyle(
+          color: tierStyle?.fg ?? context.colors.muted,
+          fontSize: 11,
+          fontWeight: tierStyle != null ? FontWeight.w700 : FontWeight.w500,
+          fontFeatures: tabularFigures,
+        ),
+      ),
+    );
+    final statField = CompactSelect(
+      key: ValueKey('echo-sub-stat-$index'),
+      dense: compact,
+      menuWidth: stacked ? null : max(fieldWidth, 188 + extra * 10),
+      value: currentStat ?? '',
+      menuMaxHeight: _statMenuHeight,
+      highlightTier: tier,
+      itemTier: preset == null ? null : _subTier,
+      choices: {
+        if (allowIncomplete) '': '待选择',
+        for (final stat in substatRolls.keys)
+          if (stat == currentStat || !used.contains(stat))
+            stat: statTitle(stat),
+      },
+      onChanged: (stat) => _replaceSub(index, (
+        stat: stat.isEmpty ? null : stat,
+        value: allowIncomplete
+            ? (stat == currentStat ? value.value : null)
+            : substatRolls[stat]!.first.value,
+      )),
+    );
+    final valueField = CompactSelect(
+      key: ValueKey('echo-sub-value-$index'),
+      dense: compact,
+      menuWidth: 112 + extra * 5,
+      value: value.value ?? emptyValue,
+      menuMaxHeight: _statMenuHeight,
+      highlightTier: tier,
+      choices: {
+        if (allowIncomplete) emptyValue: '待选择',
+        for (final tier in tiers)
+          tier.value: statText(StatValue(currentStat!, tier.value)),
+      },
+      onChanged: currentStat == null ? null : select,
+    );
+    final remove = IconButton(
+      tooltip: '移除第 ${index + 1} 条副词条',
+      icon: const Icon(Icons.close, size: 16),
+      constraints: const BoxConstraints.tightFor(width: 30, height: 32),
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      onPressed: () => onSub([...sub]..removeAt(index)),
+    );
+    final controls = Row(
+      children: [
+        badge,
+        if (!stacked) ...[
+          Expanded(child: statField),
+          SizedBox(width: compact ? 4 : 6),
+        ],
+        if (stacked)
+          Expanded(child: valueField)
+        else
+          SizedBox(width: (compact ? 74 : 84) + extra * 4, child: valueField),
+        const SizedBox(width: 4),
+        remove,
+      ],
+    );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 5),
+      padding: EdgeInsets.only(bottom: stacked ? 12 : 5),
       child: Listener(
         key: ValueKey('echo-sub-row-$index'),
         behavior: HitTestBehavior.opaque,
@@ -251,86 +340,19 @@ class _EchoAttributeFields extends StatelessWidget {
             if (next != current) select(tiers[next].value);
           });
         },
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 26,
-              margin: const EdgeInsets.only(right: 6),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: tierStyle?.bg ?? context.colors.fieldColor,
-                border: Border.all(
-                  color: tierStyle?.border ?? context.colors.lineColor,
-                ),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                '+${(index + 1) * 5}',
-                style: TextStyle(
-                  color: tierStyle?.fg ?? context.colors.muted,
-                  fontSize: 11,
-                  fontWeight: tierStyle != null
-                      ? FontWeight.w700
-                      : FontWeight.w500,
-                  fontFeatures: tabularFigures,
-                ),
-              ),
-            ),
-            Expanded(
-              child: CompactSelect(
-                key: ValueKey('echo-sub-stat-$index'),
-                value: currentStat ?? '',
-                menuMaxHeight: _statMenuHeight,
-                highlightTier: tier,
-                itemTier: preset == null ? null : _subTier,
-                choices: {
-                  if (allowIncomplete) '': '待选择',
-                  for (final stat in substatRolls.keys)
-                    if (stat == currentStat || !used.contains(stat))
-                      stat: statTitle(stat),
-                },
-                onChanged: (stat) => _replaceSub(index, (
-                  stat: stat.isEmpty ? null : stat,
-                  value: allowIncomplete
-                      ? (stat == currentStat ? value.value : null)
-                      : substatRolls[stat]!.first.value,
-                )),
-              ),
-            ),
-            const SizedBox(width: 6),
-            SizedBox(
-              width: 84,
-              child: CompactSelect(
-                key: ValueKey('echo-sub-value-$index'),
-                value: value.value ?? emptyValue,
-                menuMaxHeight: _statMenuHeight,
-                highlightTier: tier,
-                choices: {
-                  if (allowIncomplete) emptyValue: '待选择',
-                  for (final tier in tiers)
-                    tier.value: statText(StatValue(currentStat!, tier.value)),
-                },
-                onChanged: currentStat == null ? null : select,
-              ),
-            ),
-            const SizedBox(width: 4),
-            IconButton(
-              tooltip: '移除第 ${index + 1} 条副词条',
-              icon: const Icon(Icons.close, size: 16),
-              constraints: const BoxConstraints.tightFor(width: 30, height: 32),
-              padding: EdgeInsets.zero,
-              visualDensity: VisualDensity.compact,
-              onPressed: () => onSub([...sub]..removeAt(index)),
-            ),
-          ],
-        ),
+        child: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [statField, const SizedBox(height: 4), controls],
+              )
+            : controls,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final extra = max(0.0, MediaQuery.textScalerOf(context).scale(13) - 13);
     final first = firstMain;
     final secondary = fixedMain;
     final used = {for (final row in sub) ?row.stat};
@@ -416,7 +438,7 @@ class _EchoAttributeFields extends StatelessWidget {
               ),
             ),
           ),
-        ]),
+        ], minimumWidth: 140 + extra * 8),
         SizedBox(height: MediaQuery.sizeOf(context).height < 670 ? 12 : 22),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -428,7 +450,9 @@ class _EchoAttributeFields extends StatelessWidget {
                 fontFeatures: tabularFigures,
               ),
             );
-            final stacked = constraints.maxWidth < 420;
+            final stacked =
+                constraints.maxWidth <
+                420 * MediaQuery.textScalerOf(context).scale(12) / 12;
             final heading = SectionHeading(
               '已开副词条',
               icon: Icons.format_list_bulleted_rounded,
@@ -457,8 +481,22 @@ class _EchoAttributeFields extends StatelessWidget {
             );
           },
         ),
-        for (final (index, value) in sub.indexed)
-          _subRow(context, index, value, used),
+        if (sub.isNotEmpty)
+          LayoutBuilder(
+            builder: (context, constraints) => Column(
+              children: [
+                for (final (index, value) in sub.indexed)
+                  _subRow(
+                    context,
+                    index,
+                    value,
+                    used,
+                    width: constraints.maxWidth,
+                    extra: extra,
+                  ),
+              ],
+            ),
+          ),
         if (sub.length < 5)
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
@@ -500,6 +538,8 @@ class EchoEditResult {
   final bool delete;
 }
 
+typedef EchoReloadResult = ({String? copyId, int maxCost});
+
 Future<EchoEditResult?> showEchoEditor(
   BuildContext context, {
   required String id,
@@ -510,6 +550,8 @@ Future<EchoEditResult?> showEchoEditor(
   Echo? existing,
   int maxCost = 4,
   Future<EchoScreenshotDraft?> Function()? screenshotReader,
+  Future<void> Function(EchoEditResult)? onCommit,
+  Future<EchoReloadResult> Function()? onReload,
 }) => showDialog<EchoEditResult>(
   context: context,
   builder: (_) => _EchoEditor(
@@ -521,6 +563,8 @@ Future<EchoEditResult?> showEchoEditor(
     existing: existing,
     maxCost: maxCost,
     screenshotReader: screenshotReader,
+    onCommit: onCommit,
+    onReload: onReload,
   ),
 );
 
@@ -534,6 +578,8 @@ class _EchoEditor extends StatefulWidget {
     required this.existing,
     required this.maxCost,
     required this.screenshotReader,
+    required this.onCommit,
+    required this.onReload,
   });
 
   final String id;
@@ -544,10 +590,23 @@ class _EchoEditor extends StatefulWidget {
   final Echo? existing;
   final int maxCost;
   final Future<EchoScreenshotDraft?> Function()? screenshotReader;
+  final Future<void> Function(EchoEditResult)? onCommit;
+  final Future<EchoReloadResult> Function()? onReload;
 
   @override
   State<_EchoEditor> createState() => _EchoEditorState();
 }
+
+typedef _EditorFields = ({
+  TextEditingValue name,
+  String? catalogId,
+  String? setId,
+  String? setName,
+  int? cost,
+  int? level,
+  String? primary,
+  List<_SubFieldValue>? sub,
+});
 
 class _EchoEditorState extends State<_EchoEditor> {
   late EchoDraft _draft;
@@ -559,14 +618,28 @@ class _EchoEditorState extends State<_EchoEditor> {
   int? _screenshotLevel;
   String? _screenshotPrimary;
   List<_SubFieldValue>? _screenshotSub;
+  bool _saving = false;
+  bool _reloadRequired = false;
+  String? _copyId;
+  late int _maxCost = widget.maxCost;
+  String? _saveError;
   bool _screenshotBusy = false;
   String? _screenshotError;
+  _EditorFields? _beforeScreenshot;
   VoidCallback? _stopScreenshotPaste;
 
   EchoSpecies? get _species => widget.encyclopedia.echoesById[_catalogId];
   bool get _allowScreenshot =>
       widget.existing == null && widget.initial == null;
+  bool get _canDelete =>
+      widget.existing != null && !_reloadRequired && _copyId == null;
+  bool get _overBudget => _screenshotSub == null && _draft.cost > _maxCost;
+  String? get _message =>
+      _saveError ?? (_overBudget ? '最新配装最多可用 $_maxCost COST，请调整声骸。' : null);
+
   bool get _canSave =>
+      !_overBudget &&
+      !_saving &&
       !_screenshotBusy &&
       (_screenshotSub == null ||
           (_screenshotCost != null &&
@@ -576,11 +649,21 @@ class _EchoEditorState extends State<_EchoEditor> {
                 (row) => row.stat != null && row.value != null,
               )));
 
+  String get _displaySetId {
+    if (_setId != null) return _setId!;
+    if (_setName != null) return 'legacy:$_setName';
+    if (widget.existing == null) return '';
+    // 旧档没有套装记录时，仅展示当前名称与 COST 对应的唯一套装。
+    final echo = _draft.toEcho(widget.id, _name.text, catalogId: _catalogId);
+    return widget.encyclopedia.setOf(echo)?.id ?? '';
+  }
+
   Map<String, String> get _setChoices {
     final sets = widget.encyclopedia.sets;
     final eligible = _species?.setIds ?? sets.keys;
     return {
       '': '未选择',
+      if (_setId == null && _setName != null) 'legacy:$_setName': _setName!,
       for (final id in eligible) id: sets[id]!.name,
       if (_setId != null && !eligible.contains(_setId))
         _setId!: sets[_setId]?.name ?? _setName ?? _setId!,
@@ -595,17 +678,23 @@ class _EchoEditorState extends State<_EchoEditor> {
         ? EchoDraft.fromEcho(existing)
         : widget.initial ??
               EchoDraft.forCost(
-                costs.lastWhere((cost) => cost <= widget.maxCost),
+                costs.lastWhere((cost) => cost <= _maxCost),
                 widget.attr,
               );
     _name = TextEditingController(text: existing?.name ?? '');
     _catalogId = existing?.catalogId;
-    _setId = existing?.setId;
+    _setId =
+        existing?.setId ??
+        (existing?.setName == null
+            ? null
+            : widget.encyclopedia.setOf(existing!)?.id);
     _setName = widget.encyclopedia.sets[_setId]?.name ?? existing?.setName;
     if (_allowScreenshot) {
       _stopScreenshotPaste = listenForScreenshotPaste(
+        draftKey: () => (_draft, _fields),
         isActive: () =>
             mounted &&
+            !_saving &&
             !_screenshotBusy &&
             ModalRoute.isCurrentOf(context) == true,
         onImage: (image) => unawaited(
@@ -647,7 +736,7 @@ class _EchoEditorState extends State<_EchoEditor> {
   Future<void> _importScreenshot(
     Future<EchoScreenshotDraft?> Function() read,
   ) async {
-    if (_screenshotBusy) return;
+    if (_saving || _screenshotBusy) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _screenshotBusy = true;
@@ -679,14 +768,42 @@ class _EchoEditorState extends State<_EchoEditor> {
     }
   }
 
+  _EditorFields get _fields => (
+    name: _name.value,
+    catalogId: _catalogId,
+    setId: _setId,
+    setName: _setName,
+    cost: _screenshotCost,
+    level: _screenshotLevel,
+    primary: _screenshotPrimary,
+    sub: _screenshotSub,
+  );
+
+  void _restoreFields(_EditorFields previous) {
+    _name.value = previous.name;
+    _catalogId = previous.catalogId;
+    _setId = previous.setId;
+    _setName = previous.setName;
+    _screenshotCost = previous.cost;
+    _screenshotLevel = previous.level;
+    _screenshotPrimary = previous.primary;
+    _screenshotSub = previous.sub;
+    _screenshotError = null;
+    _saveError = null;
+    _beforeScreenshot = null;
+  }
+
   void _applyScreenshot(EchoScreenshotDraft result) {
+    // 手填词条始终保存在 _draft。只留上一次被覆盖的字段，不保留图片。
+    _beforeScreenshot = _fields;
+    _saveError = null;
     final encyclopedia = widget.encyclopedia;
     final match = encyclopedia.echoesById[result.catalogId];
     final recognizedCost = result.cost ?? match?.cost;
     final cost =
         recognizedCost != null &&
             costs.contains(recognizedCost) &&
-            recognizedCost <= widget.maxCost
+            recognizedCost <= _maxCost
         ? recognizedCost
         : null;
     final species = match?.cost == cost ? match : null;
@@ -707,8 +824,7 @@ class _EchoEditorState extends State<_EchoEditor> {
             (cost == null
                 ? costs.any(
                     (value) =>
-                        value <= widget.maxCost &&
-                        getMainMax(value, primary) != null,
+                        value <= _maxCost && getMainMax(value, primary) != null,
                   )
                 : getMainMax(cost, primary) != null)
         ? primary
@@ -741,7 +857,7 @@ class _EchoEditorState extends State<_EchoEditor> {
     final choice = await showEchoCatalogPicker(
       context,
       encyclopedia: widget.encyclopedia,
-      maxCost: widget.maxCost,
+      maxCost: _maxCost,
       selected: _species,
     );
     if (!mounted || choice == null) return;
@@ -775,7 +891,7 @@ class _EchoEditorState extends State<_EchoEditor> {
         draft: _draft,
         attr: widget.attr,
         preset: widget.preset,
-        maxCost: widget.maxCost,
+        maxCost: _maxCost,
         lockedCost: _catalogId != null,
         onChanged: (draft) => setState(() => _draft = draft),
       );
@@ -793,7 +909,7 @@ class _EchoEditorState extends State<_EchoEditor> {
       fixedMain: main?[1],
       attr: widget.attr,
       sub: sub,
-      maxCost: widget.maxCost,
+      maxCost: _maxCost,
       lockedCost: _catalogId != null,
       preset: widget.preset,
       allowIncomplete: true,
@@ -803,7 +919,53 @@ class _EchoEditorState extends State<_EchoEditor> {
     );
   }
 
-  void _save() {
+  Future<void> _reload() async {
+    if (_saving || !_reloadRequired) return;
+    setState(() => _saving = true);
+    try {
+      final latest = await widget.onReload!();
+      if (!mounted) return;
+      setState(() {
+        _copyId ??= latest.copyId;
+        _maxCost = _copyId == null ? latest.maxCost : costs.last;
+        _reloadRequired = false;
+        _saveError = _copyId == null ? null : '原声骸已被修改或删除，当前草稿可另存为新声骸。';
+      });
+    } catch (error) {
+      if (mounted) setState(() => _saveError = '载入失败。${displayError(error)}');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _commit(EchoEditResult result) async {
+    if (_saving) return;
+    final commit = widget.onCommit;
+    if (commit != null) {
+      setState(() {
+        _saving = true;
+        _saveError = null;
+      });
+      try {
+        await commit(result);
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            _saving = false;
+            _reloadRequired =
+                error is LibraryChangedException && widget.onReload != null;
+            _saveError = _reloadRequired
+                ? '声骸库已在其他窗口更新，载入最新档案会保留当前草稿。'
+                : '保存失败。${displayError(error)}';
+          });
+        }
+        return;
+      }
+    }
+    if (mounted) Navigator.pop(context, result);
+  }
+
+  Future<void> _save() async {
     final sub = _screenshotSub;
     final draft = sub == null
         ? _draft
@@ -811,11 +973,10 @@ class _EchoEditorState extends State<_EchoEditor> {
             primary: _screenshotPrimary!,
             sub: [for (final row in sub) StatValue(row.stat!, row.value!)],
           );
-    Navigator.pop(
-      context,
+    await _commit(
       EchoEditResult.save(
         draft.toEcho(
-          widget.id,
+          _copyId ?? widget.id,
           _name.text,
           catalogId: _catalogId,
           setId: _setId,
@@ -836,6 +997,7 @@ class _EchoEditorState extends State<_EchoEditor> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('删除声骸'),
         content: const Text('删除后会从所有角色配装中卸下这件声骸。'),
         actions: [
@@ -854,30 +1016,72 @@ class _EchoEditorState extends State<_EchoEditor> {
         ],
       ),
     );
-    if (mounted && confirmed == true)
-      Navigator.pop(context, const EchoEditResult.remove());
+    if (mounted && confirmed == true) {
+      await _commit(const EchoEditResult.remove());
+    }
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => PopScope<EchoEditResult>(
+    canPop: !_saving,
+    child: AbsorbPointer(
+      absorbing: _saving,
+      child: ExcludeFocus(excluding: _saving, child: _dialog(context)),
+    ),
+  );
+
+  Widget _dialog(BuildContext context) => AlertDialog(
     insetPadding: EdgeInsets.symmetric(
       horizontal: MediaQuery.sizeOf(context).width < 480 ? 8 : 24,
       vertical: 12,
     ),
     titlePadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-    contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
-    actionsPadding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
-    title: Row(
+    contentPadding: MediaQuery.sizeOf(context).width < 400
+        ? const EdgeInsets.fromLTRB(12, 12, 12, 4)
+        : const EdgeInsets.fromLTRB(24, 12, 24, 4),
+    actionsPadding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+    title: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          widget.existing != null
-              ? Icons.edit_outlined
-              : Icons.add_box_outlined,
-          color: context.colors.accent,
-          size: 21,
+        Row(
+          children: [
+            Icon(
+              widget.existing != null
+                  ? Icons.edit_outlined
+                  : Icons.add_box_outlined,
+              color: context.colors.accent,
+              size: 21,
+            ),
+            const SizedBox(width: 9),
+            Expanded(child: Text(widget.existing != null ? '编辑声骸' : '新建声骸')),
+            if (_canDelete && MediaQuery.sizeOf(context).width < 420)
+              IconButton(
+                tooltip: '删除声骸',
+                color: context.colors.dangerText,
+                onPressed: _remove,
+                icon: const Icon(Icons.delete_outline),
+              ),
+          ],
         ),
-        const SizedBox(width: 9),
-        Text(widget.existing != null ? '编辑声骸' : '新建声骸'),
+        if (_message case final error?)
+          Semantics(
+            liveRegion: true,
+            child: Tooltip(
+              message: error,
+              excludeFromSemantics: true,
+              child: Text(
+                error,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: context.colors.dangerText,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
       ],
     ),
     content: SizedBox(
@@ -951,6 +1155,14 @@ class _EchoEditorState extends State<_EchoEditor> {
                               : () => setState(() => _screenshotLevel = 25),
                           child: const Text('按 +25 录入'),
                         ),
+                      if (_beforeScreenshot case final previous?)
+                        TextButton.icon(
+                          onPressed: _screenshotBusy
+                              ? null
+                              : () => setState(() => _restoreFields(previous)),
+                          icon: const Icon(Icons.undo_rounded, size: 17),
+                          label: const Text('撤销识别'),
+                        ),
                     ],
                   ),
                 ),
@@ -970,58 +1182,81 @@ class _EchoEditorState extends State<_EchoEditor> {
                 ),
               const SizedBox(height: 18),
             ],
-            GridFields([
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: FieldLabel(
-                      '声骸名称',
-                      TextField(
-                        controller: _name,
-                        autofocus: true,
-                        readOnly: _screenshotBusy,
-                        maxLength: 80,
-                        decoration: const InputDecoration(
-                          hintText: '选填',
-                          counterText: '',
+            GridFields(
+              [
+                FieldLabel(
+                  '声骸名称',
+                  TextField(
+                    controller: _name,
+                    autofocus: true,
+                    readOnly: _screenshotBusy,
+                    maxLength: 80,
+                    minLines: 1,
+                    maxLines: 3,
+                    keyboardType: TextInputType.text,
+                    textInputAction: TextInputAction.done,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.singleLineFormatter,
+                    ],
+                    decoration: const InputDecoration(
+                      hintText: '选填',
+                      counterText: '',
+                    ),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (MediaQuery.textScalerOf(context).scale(13) > 17)
+                        IconButton.outlined(
+                          tooltip: '从图鉴选择',
+                          onPressed: _screenshotBusy ? null : _chooseSpecies,
+                          icon: const Icon(Icons.menu_book_outlined, size: 17),
+                        )
+                      else
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 40),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          onPressed: _screenshotBusy ? null : _chooseSpecies,
+                          icon: const Icon(Icons.menu_book_outlined, size: 15),
+                          label: const Text('从图鉴选择'),
                         ),
-                      ),
-                    ),
+                      if (_catalogId != null)
+                        IconButton(
+                          tooltip: '取消关联图鉴条目',
+                          onPressed: _screenshotBusy
+                              ? null
+                              : () => setState(() => _catalogId = null),
+                          icon: const Icon(Icons.link_off, size: 17),
+                        ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 47),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                    onPressed: _screenshotBusy ? null : _chooseSpecies,
-                    icon: const Icon(Icons.menu_book_outlined, size: 15),
-                    label: const Text('从图鉴选择'),
-                  ),
-                  if (_catalogId != null)
-                    IconButton(
-                      tooltip: '取消关联图鉴条目',
-                      onPressed: _screenshotBusy
-                          ? null
-                          : () => setState(() => _catalogId = null),
-                      icon: const Icon(Icons.link_off, size: 17),
-                    ),
-                ],
-              ),
-              FieldLabel(
-                '合鸣套装',
-                CompactSelect<String>(
-                  key: const ValueKey('echo-editor-set'),
-                  value: _setId ?? '',
-                  choices: _setChoices,
-                  onChanged: _screenshotBusy
-                      ? null
-                      : (id) =>
-                            setState(() => _setSonata(id.isEmpty ? null : id)),
                 ),
-              ),
-            ], minimumWidth: 256),
+                FieldLabel(
+                  '合鸣套装',
+                  ValueListenableBuilder(
+                    valueListenable: _name,
+                    builder: (context, _, _) => CompactSelect<String>(
+                      key: const ValueKey('echo-editor-set'),
+                      value: _displaySetId,
+                      choices: _setChoices,
+                      onChanged: _screenshotBusy
+                          ? null
+                          : (id) {
+                              if (_setId == null && id == 'legacy:$_setName')
+                                return;
+                              setState(
+                                () => _setSonata(id.isEmpty ? null : id),
+                              );
+                            },
+                    ),
+                  ),
+                ),
+              ],
+              minimumWidth: 256,
+              crossAxisAlignment: WrapCrossAlignment.end,
+            ),
             const Divider(height: 20),
             IgnorePointer(
               ignoring: _screenshotBusy,
@@ -1035,7 +1270,7 @@ class _EchoEditorState extends State<_EchoEditor> {
       ),
     ),
     actions: [
-      if (widget.existing != null)
+      if (_canDelete && MediaQuery.sizeOf(context).width >= 420)
         TextButton(
           style: TextButton.styleFrom(
             foregroundColor: context.colors.dangerText,
@@ -1047,10 +1282,22 @@ class _EchoEditorState extends State<_EchoEditor> {
         onPressed: () => Navigator.pop(context),
         child: const Text('取消'),
       ),
-      FilledButton(
-        onPressed: _canSave ? _save : null,
-        child: const Text('保存声骸'),
-      ),
+      if (_reloadRequired)
+        FilledButton(
+          onPressed: _saving || _screenshotBusy ? null : _reload,
+          child: Text(_saving ? '正在载入…' : '载入最新档案'),
+        )
+      else
+        FilledButton(
+          onPressed: _canSave ? _save : null,
+          child: Text(
+            _saving
+                ? '正在保存…'
+                : _copyId != null
+                ? '另存为新声骸'
+                : '保存声骸',
+          ),
+        ),
     ],
   );
 }

@@ -215,30 +215,34 @@ class LoadoutEffectsCatalog {
     return canonical.isEmpty ? null : canonical;
   }
 
+  Map<(SonataSet, String), List<int>> _sonataGroups(
+    List<Echo?> equipped,
+    EchoEncyclopedia encyclopedia, {
+    int? excludeSlot,
+  }) {
+    final groups = <(SonataSet, String), List<int>>{};
+    for (final (slot, echo) in equipped.indexed) {
+      if (slot == excludeSlot || echo == null) continue;
+      final set = encyclopedia.setOf(echo);
+      if (set == null) continue;
+      final key = echoSpeciesKey(echo, encyclopedia);
+      if (key != null) (groups[(set, key)] ??= []).add(slot);
+    }
+    return groups;
+  }
+
   Map<int, SonataSlotConflict> sonataDuplicates(
     List<Echo?> equipped,
     EchoEncyclopedia encyclopedia,
   ) {
-    final grouped = <(String, String), ({SonataSet set, List<int> slots})>{};
-    for (final (slot, echo) in equipped.indexed) {
-      if (echo == null) continue;
-      final sonata = encyclopedia.setOf(echo);
-      final speciesKey = echoSpeciesKey(echo, encyclopedia);
-      if (sonata == null || speciesKey == null) continue;
-      final entry = grouped.putIfAbsent((
-        sonata.id,
-        speciesKey,
-      ), () => (set: sonata, slots: <int>[]));
-      entry.slots.add(slot);
-    }
     final conflicts = <int, SonataSlotConflict>{};
-    for (final entry in grouped.entries) {
-      final slots = entry.value.slots;
+    final groups = _sonataGroups(equipped, encyclopedia);
+    for (final MapEntry(key: (set, speciesKey), value: slots)
+        in groups.entries) {
       if (slots.length < 2) continue;
-      final speciesKey = entry.key.$2;
       for (final slot in slots) {
         conflicts[slot] = SonataSlotConflict(
-          set: entry.value.set,
+          set: set,
           speciesKey: speciesKey,
           conflictingSlots: List<int>.unmodifiable([
             for (final other in slots)
@@ -250,30 +254,39 @@ class LoadoutEffectsCatalog {
     return Map<int, SonataSlotConflict>.unmodifiable(conflicts);
   }
 
+  // 同一次选槽只解析一次其余装备，所有候选共用不可变的冲突信息。
+  SonataSlotConflict? Function(Echo) sonataConflictLookup(
+    List<Echo?> equipped,
+    int targetSlot,
+    EchoEncyclopedia encyclopedia,
+  ) {
+    final groups = _sonataGroups(
+      equipped,
+      encyclopedia,
+      excludeSlot: targetSlot,
+    );
+    if (groups.isEmpty) return (_) => null;
+    final bySet = <SonataSet, Map<String, SonataSlotConflict>>{};
+    for (final MapEntry(key: (set, speciesKey), value: slots)
+        in groups.entries) {
+      (bySet[set] ??= {})[speciesKey] = SonataSlotConflict(
+        set: set,
+        speciesKey: speciesKey,
+        conflictingSlots: List.unmodifiable(slots),
+      );
+    }
+    return (candidate) {
+      final conflicts = bySet[encyclopedia.setOf(candidate)];
+      return conflicts?[echoSpeciesKey(candidate, encyclopedia)];
+    };
+  }
+
   SonataSlotConflict? sonataConflictForCandidate(
     Echo candidate,
     List<Echo?> equipped,
     int targetSlot,
     EchoEncyclopedia encyclopedia,
-  ) {
-    final sonata = encyclopedia.setOf(candidate);
-    final speciesKey = echoSpeciesKey(candidate, encyclopedia);
-    if (sonata == null || speciesKey == null) return null;
-    final conflicting = <int>[];
-    for (final (slot, other) in equipped.indexed) {
-      if (slot == targetSlot || other == null) continue;
-      if (encyclopedia.setOf(other)?.id != sonata.id) continue;
-      if (echoSpeciesKey(other, encyclopedia) == speciesKey) {
-        conflicting.add(slot);
-      }
-    }
-    if (conflicting.isEmpty) return null;
-    return SonataSlotConflict(
-      set: sonata,
-      speciesKey: speciesKey,
-      conflictingSlots: List<int>.unmodifiable(conflicting),
-    );
-  }
+  ) => sonataConflictLookup(equipped, targetSlot, encyclopedia)(candidate);
 
   List<LoadoutEffectOwner> forLoadout(
     Character character,

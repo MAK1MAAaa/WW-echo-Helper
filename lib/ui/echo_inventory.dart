@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/echo_encyclopedia.dart';
+import '../domain/echo_text.dart';
 import '../domain/scoring.dart';
 import 'components.dart';
 import 'echo_preview.dart';
@@ -10,6 +12,8 @@ class EchoInventoryView extends StatefulWidget {
     required this.echoes,
     required this.character,
     required this.preset,
+    this.encyclopedia,
+    this.header,
     this.setNames,
     this.initialDescending = false,
     this.heading,
@@ -23,6 +27,8 @@ class EchoInventoryView extends StatefulWidget {
   final List<Echo> echoes;
   final Character character;
   final ScoringPreset preset;
+  final EchoEncyclopedia? encyclopedia;
+  final Widget? header;
   final Map<String, String?>? setNames;
   final bool initialDescending;
   final String? heading;
@@ -37,7 +43,12 @@ class EchoInventoryView extends StatefulWidget {
 }
 
 class _EchoInventoryViewState extends State<EchoInventoryView> {
+  static const _minimumCardWidth = 205.0;
   final _search = TextEditingController();
+  final _scroll = ScrollController();
+  final _searchKeys = <Echo, (String, String?)>{};
+  final _scores = <Echo, EchoScore>{};
+  List<Echo>? _ranked;
   String _set = '';
   int _cost = 0;
   String _main = '';
@@ -59,7 +70,15 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
   void didUpdateWidget(EchoInventoryView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.echoes != widget.echoes ||
+        oldWidget.preset != widget.preset ||
+        oldWidget.character.attr != widget.character.attr) {
+      _scores.clear();
+      _ranked = null;
+    }
+    if (oldWidget.echoes != widget.echoes ||
+        oldWidget.encyclopedia != widget.encyclopedia ||
         oldWidget.setNames != widget.setNames) {
+      _searchKeys.clear();
       _refreshChoices();
     }
     if (widget.duplicateWarnings.isEmpty) _hideDuplicates = false;
@@ -67,13 +86,19 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _search.dispose();
     super.dispose();
   }
 
+  String? _setName(Echo echo) =>
+      widget.setNames?[echo.id] ??
+      widget.encyclopedia?.displaySetName(echo) ??
+      _setNamesById[echo.setId] ??
+      echo.setName;
+
   String _setKey(Echo echo) {
-    final name =
-        widget.setNames?[echo.id] ?? _setNamesById[echo.setId] ?? echo.setName;
+    final name = _setName(echo);
     if (name != null) return 'name:$name';
     if (echo.setId case final id?) return 'id:$id';
     return 'unset';
@@ -89,12 +114,7 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
     _setChoices = {
       '': '全部套装',
       for (final echo in echoes)
-        _setKey(echo):
-            widget.setNames?[echo.id] ??
-            _setNamesById[echo.setId] ??
-            echo.setName ??
-            echo.setId ??
-            '未选套装',
+        _setKey(echo): _setName(echo) ?? echo.setId ?? '未选套装',
     };
     final knownCosts = echoes.map((echo) => echo.cost).toSet();
     _costChoices = {
@@ -119,42 +139,183 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
     _hideDuplicates = false;
   });
 
+  EchoScore _score(Echo echo) => _scores.putIfAbsent(
+    echo,
+    () => scoreSavedEcho(widget.preset, echo, widget.character.attr),
+  );
+
+  bool _matchesName(Echo echo, String query) {
+    final (title, species) = _searchKeys.putIfAbsent(echo, () {
+      final name = widget.encyclopedia?.speciesOf(echo)?.name;
+      return (
+        echoNameKey(echoTitle(echo)),
+        name != null && name != echo.name ? echoNameKey(name) : null,
+      );
+    });
+    return title.contains(query) || (species?.contains(query) ?? false);
+  }
+
+  List<Echo> _rankByScore(List<Echo> echoes) {
+    final ranked = [
+      for (final (index, echo) in echoes.indexed)
+        (index: index, echo: echo, score: _score(echo).score),
+    ];
+    ranked.sort((left, right) {
+      final order = right.score.compareTo(left.score);
+      return order == 0 ? left.index.compareTo(right.index) : order;
+    });
+    return [for (final entry in ranked) entry.echo];
+  }
+
+  List<Echo> _matchingEchoes(String query, bool hasFilters) {
+    if (!hasFilters) {
+      if (!_descending) return widget.echoes;
+      return _ranked ??= _rankByScore(widget.echoes);
+    }
+    // 已经排过全库时直接筛选，先筛后排序时只评分命中项。
+    final ranked = _descending ? _ranked : null;
+    final matches = [
+      for (final echo in ranked ?? widget.echoes)
+        if ((_set.isEmpty || _setKey(echo) == _set) &&
+            (_cost == 0 || echo.cost == _cost) &&
+            (_main.isEmpty || echo.primary == _main) &&
+            (!_hideDuplicates ||
+                !widget.duplicateWarnings.containsKey(echo.id)) &&
+            (query.isEmpty || _matchesName(echo, query)))
+          echo,
+    ];
+    return _descending && ranked == null ? _rankByScore(matches) : matches;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final echoes = widget.echoes;
-    final query = _search.text.trim().toLowerCase();
+    final query = echoNameKey(_search.text);
     final hasFilters =
         query.isNotEmpty ||
         _set.isNotEmpty ||
         _cost != 0 ||
         _main.isNotEmpty ||
         _hideDuplicates;
-    final rows = [
-      for (final (index, echo) in echoes.indexed)
-        if ((_set.isEmpty || _setKey(echo) == _set) &&
-            (_cost == 0 || echo.cost == _cost) &&
-            (_main.isEmpty || echo.primary == _main) &&
-            (!_hideDuplicates ||
-                !widget.duplicateWarnings.containsKey(echo.id)) &&
-            echoTitle(echo).toLowerCase().contains(query))
-          (
-            index: index,
-            echo: echo,
-            score: scoreSavedEcho(widget.preset, echo, widget.character.attr),
-          ),
-    ];
-    if (_descending) {
-      rows.sort((left, right) {
-        final order = right.score.score.compareTo(left.score.score);
-        return order == 0 ? left.index.compareTo(right.index) : order;
-      });
-    }
-    final count = hasFilters
-        ? '${rows.length} / ${echoes.length}'
-        : '${echoes.length}';
+    final matches = _matchingEchoes(query, hasFilters);
+    final total = widget.echoes.length;
+    final count = hasFilters ? '${matches.length} / $total' : '$total';
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final columns = GridFields.columnsFor(width, _minimumCardWidth);
+        // 搜索结果变少时保持弹窗高度，避免输入框随居中的弹窗上下跳动。
+        final picker = widget.onSelect != null && total > 0;
+        final list = CustomScrollView(
+          controller: _scroll,
+          primary: false,
+          shrinkWrap: !picker,
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ?widget.header,
+                  _filters(context, count, hasFilters),
+                  if (total > 0 && matches.isEmpty)
+                    const _InventoryEmpty('没有符合条件的声骸'),
+                ],
+              ),
+            ),
+            SliverList.builder(
+              itemCount: (matches.length + columns - 1) ~/ columns,
+              itemBuilder: (context, row) {
+                final start = row * columns;
+                return Padding(
+                  padding: EdgeInsets.only(top: row == 0 ? 0 : GridFields.gap),
+                  child: GridFields(
+                    [
+                      for (
+                        var i = start;
+                        i < start + columns && i < matches.length;
+                        i++
+                      )
+                        _card(matches[i]),
+                    ],
+                    minimumWidth: _minimumCardWidth,
+                    fillRow: false,
+                    availableWidth: width,
+                  ),
+                );
+              },
+            ),
+          ],
+        );
+        return Stack(
+          alignment: Alignment.bottomCenter,
+          children: [
+            if (picker && total <= columns)
+              SizedBox(height: widget.header == null ? 560 : 620, child: list)
+            else
+              list,
+            Positioned(
+              bottom: 8,
+              child: ListenableBuilder(
+                listenable: _scroll,
+                builder: (context, child) {
+                  if (!_scroll.hasClients ||
+                      !_scroll.position.hasContentDimensions ||
+                      _scroll.offset <
+                          _scroll.position.viewportDimension * .75) {
+                    return const SizedBox.shrink();
+                  }
+                  return child!;
+                },
+                child: Material(
+                  elevation: 3,
+                  color: context.colors.panelElevated,
+                  shape: CircleBorder(
+                    side: BorderSide(color: context.colors.lineStrong),
+                  ),
+                  child: IconButton(
+                    tooltip: '返回顶部',
+                    icon: const Icon(
+                      Icons.vertical_align_top_rounded,
+                      size: 20,
+                    ),
+                    color: context.colors.accent,
+                    onPressed: () => _scroll.animateTo(
+                      0,
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _card(Echo echo) {
     final onEdit = widget.onEdit;
     final onSelect = widget.onSelect;
+    return EchoSummaryCard(
+      key: ValueKey('warehouse-echo-${echo.id}'),
+      selected: echo.id == widget.selectedId,
+      echo: echo,
+      score: _score(echo),
+      preset: widget.preset,
+      attr: widget.character.attr,
+      setNameOverride: _setName(echo),
+      warningBadge: widget.duplicateWarnings.containsKey(echo.id)
+          ? '同种已装 · 不计套装'
+          : null,
+      warningTooltip: widget.duplicateWarnings[echo.id],
+      onEdit: onEdit == null ? null : () => onEdit(echo),
+      onSelect: onSelect == null ? null : () => onSelect(echo),
+    );
+  }
 
+  Widget _filters(BuildContext context, String count, bool hasFilters) {
+    final echoes = widget.echoes;
     if (echoes.isEmpty && widget.trailing != null) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 74),
@@ -210,11 +371,19 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
                   controller: _search,
                   onChanged: (_) => setState(() {}),
                   style: const TextStyle(fontSize: 13),
-                  decoration: const InputDecoration(
-                    constraints: BoxConstraints.tightFor(height: 39),
+                  decoration: InputDecoration(
+                    constraints: const BoxConstraints.tightFor(height: 39),
                     hintText: '搜索声骸名称',
-                    prefixIcon: Icon(Icons.search, size: 16),
-                    prefixIconConstraints: BoxConstraints(minWidth: 30),
+                    prefixIcon: const Icon(Icons.search, size: 16),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 30),
+                    suffixIconConstraints: const BoxConstraints(minWidth: 32),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: '清除搜索',
+                            onPressed: () => setState(_search.clear),
+                            icon: const Icon(Icons.close, size: 16),
+                          ),
                   ),
                 ),
               ),
@@ -289,34 +458,6 @@ class _EchoInventoryViewState extends State<EchoInventoryView> {
             ],
           ),
           const SizedBox(height: 14),
-          if (rows.isEmpty)
-            const _InventoryEmpty('没有符合条件的声骸')
-          else
-            GridFields(
-              [
-                for (final row in rows)
-                  EchoSummaryCard(
-                    key: ValueKey('warehouse-echo-${row.echo.id}'),
-                    selected: row.echo.id == widget.selectedId,
-                    echo: row.echo,
-                    score: row.score,
-                    preset: widget.preset,
-                    attr: widget.character.attr,
-                    setNameOverride: widget.setNames?[row.echo.id],
-                    warningBadge:
-                        widget.duplicateWarnings.containsKey(row.echo.id)
-                        ? '同种已装 · 不计套装'
-                        : null,
-                    warningTooltip: widget.duplicateWarnings[row.echo.id],
-                    onEdit: onEdit == null ? null : () => onEdit(row.echo),
-                    onSelect: onSelect == null
-                        ? null
-                        : () => onSelect(row.echo),
-                  ),
-              ],
-              minimumWidth: 205,
-              fillRow: false,
-            ),
         ],
       ],
     );

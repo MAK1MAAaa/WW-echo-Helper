@@ -46,30 +46,9 @@ Rect locateEchoScreenshot(Uint8List rgba, int width, int height) {
         last < math.min(first + 9, bands.length);
         last++
       ) {
-        final top = bands[first].center;
-        final measuredY =
-            (bands[last].center - top) / (_rowCenters.last - _rowCenters.first);
-        final scaleY = (measuredY - 1).abs() < .01 ? 1.0 : measuredY;
-        if (scaleY < .36 || scaleY * 190 > width) continue;
-        final rows = <double>[];
-        final edges = <int>[];
-        var error = 0.0;
-        var index = first;
-        for (final (row, center) in _rowCenters.indexed) {
-          final expected = top + (center - _rowCenters.first) * scaleY;
-          while (index < last && bands[index].center < expected - 4 * scaleY) {
-            index++;
-          }
-          final band = bands[index];
-          final delta = (band.center - expected).abs();
-          if (delta > 4 * scaleY) continue;
-          rows.add(band.center);
-          if (row >= 2) edges.add(band.right);
-          error += delta / scaleY;
-        }
-        if (rows.length < 6) continue;
-        edges.sort();
-        final end = edges[edges.length ~/ 2];
+        final fit = _fitRows(bands, first, last, width);
+        if (fit == null) continue;
+        final (:top, :scaleY, :rows, :end, :error) = fit;
         final label = _findLabelStart(isText, end, rows, scaleY, height);
         if (label == null) continue;
         final score = rows.length * 10 - error + label.score;
@@ -81,7 +60,7 @@ Rect locateEchoScreenshot(Uint8List rgba, int width, int height) {
             : measuredX;
         best = Rect.fromLTWH(
           end - _numberRight * scaleX,
-          top - _rowCenters.first * scaleY,
+          top,
           1280 * scaleX,
           720 * scaleY,
         );
@@ -106,6 +85,59 @@ Rect locateEchoScreenshot(Uint8List rgba, int width, int height) {
   }
   for (final rect in [alignRight(full), full, alignRight(visible), visible]) {
     if (_samePanel(best, rect)) return rect;
+  }
+  return best;
+}
+
+typedef _RowFit = ({
+  double top,
+  double scaleY,
+  List<double> rows,
+  int end,
+  double error,
+});
+
+_RowFit? _fitRows(List<_Band> bands, int first, int last, int width) {
+  _RowFit? best;
+  // With six visible values, either endpoint can be missing. The gap after
+  // the first stat and the inset of the five substats distinguish the shifts.
+  for (final (firstRow, lastRow) in const [(0, 6), (1, 6), (0, 5)]) {
+    final anchor = bands[first].center;
+    final measuredY =
+        (bands[last].center - anchor) /
+        (_rowCenters[lastRow] - _rowCenters[firstRow]);
+    final scaleY = (measuredY - 1).abs() < .01 ? 1.0 : measuredY;
+    if (scaleY < .36 || scaleY * 190 > width) continue;
+    final top = anchor - _rowCenters[firstRow] * scaleY;
+    final rows = <double>[];
+    final edges = <int>[];
+    var error = 0.0;
+    var secondRight = 0;
+    var index = first;
+    for (var row = firstRow; row <= lastRow; row++) {
+      final expected = top + _rowCenters[row] * scaleY;
+      while (index < last && bands[index].center < expected - 4 * scaleY) {
+        index++;
+      }
+      final band = bands[index];
+      final delta = (band.center - expected).abs();
+      if (delta > 4 * scaleY) continue;
+      if (rows.length == 1) secondRight = band.right;
+      rows.add(band.center);
+      if (row >= 2) edges.add(band.right);
+      error += delta / scaleY;
+    }
+    if (rows.length < 6) continue;
+    edges.sort();
+    final end = edges[edges.length ~/ 2];
+
+    if (lastRow - firstRow == 5) {
+      final secondInset = (secondRight - end) / scaleY;
+      error += (secondInset - (firstRow == 0 ? 4 : 0)).abs().clamp(0, 4);
+    }
+    final fit = (top: top, scaleY: scaleY, rows: rows, end: end, error: error);
+    if (rows.length == _rowCenters.length) return fit;
+    if (best == null || error < best.error) best = fit;
   }
   return best;
 }

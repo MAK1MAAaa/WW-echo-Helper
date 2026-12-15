@@ -1,11 +1,24 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:ww_echo_helper/data/library.dart';
 import 'package:ww_echo_helper/data/library_store.dart';
+import 'package:ww_echo_helper/data/library_write_queue.dart';
 import 'package:ww_echo_helper/domain/scoring.dart';
+
+class _ExportPicker extends FileSelectorPlatform {
+  String? target;
+
+  @override
+  Future<FileSaveLocation?> getSaveLocation({
+    List<XTypeGroup>? acceptedTypeGroups,
+    SaveDialogOptions options = const SaveDialogOptions(),
+  }) async => target == null ? null : FileSaveLocation(target!);
+}
 
 void main() {
   late EchoCatalog catalog;
@@ -31,6 +44,43 @@ void main() {
     directory: applicationDirectory,
     legacyFile: legacy,
   );
+
+  test('备份不能通过活动档案、旧档案或链接绕过保存冲突保护', () async {
+    final original = FileSelectorPlatform.instance;
+    final picker = _ExportPicker();
+    FileSelectorPlatform.instance = picker;
+    addTearDown(() => FileSelectorPlatform.instance = original);
+
+    final writer = store();
+    final stale = store();
+    final snapshot = await stale.load();
+    await writer.save(Library(resourceMode: 'experience'));
+    final active = File(path.join(applicationDirectory.path, 'library.json'));
+    await legacy.parent.create(recursive: true);
+    await legacy.writeAsString('旧档原文');
+    final aliases = [active.path, legacy.path];
+    if (!Platform.isWindows) {
+      final link = Link(path.join(testDirectory.path, '导出链接.json'));
+      await link.create(active.path);
+      aliases.add(link.path);
+    }
+    for (final destination in aliases) {
+      picker.target = destination;
+      await expectLater(stale.exportJson(snapshot), throwsFormatException);
+    }
+    expect((await writer.load()).resourceMode, 'experience');
+    expect(await legacy.readAsString(), '旧档原文');
+
+    picker.target = path.join(testDirectory.path, 'library.json');
+    expect(await stale.exportJson(snapshot), isTrue);
+    final backup = Library.parse(
+      await File(picker.target!).readAsString(),
+      catalog,
+    );
+    expect(backup.resourceMode, 'balanced');
+    picker.target = null;
+    expect(await stale.exportJson(snapshot), isFalse);
+  });
 
   test('主题默认浅色，重启后恢复选择且与声骸档案互不覆盖', () async {
     final current = store();
@@ -119,7 +169,10 @@ void main() {
     expect(restored.resourceInventory?.experience, 0);
     expect(restored.resourceInventory?.tuners, 15);
     final files = await applicationDirectory.list().toList();
-    expect(files.map((entry) => path.basename(entry.path)), ['library.json']);
+    expect(
+      files.map((entry) => path.basename(entry.path)),
+      unorderedEquals(['library.json', 'library.json.lock']),
+    );
   });
 
   test('写入失败会回传错误，之后仍能保存', () async {
@@ -135,6 +188,34 @@ void main() {
     await blocker.delete();
     await current.save(library);
     expect((await current.load()).resourceMode, 'balanced');
+  });
+
+  test('保存统一清理名称与套装，非法档位或中文超长时保留上一个有效档案', () async {
+    final current = store();
+    Library sample(String name, double value) => Library(
+      echoes: [
+        Echo(
+          id: 'ice',
+          name: name,
+          cost: 1,
+          primary: '攻击%',
+          mainValue: 18,
+          secondaryValue: 2280,
+          sub: [StatValue('暴击', value)],
+          setName: ' 雪落无声之愿 ',
+        ),
+      ],
+    );
+    await current.save(sample(' 冰盈舞者 ', 6.3));
+    final persisted = (await current.load()).echoes.single;
+    expect(persisted.name, '冰盈舞者');
+    expect(persisted.setName, '雪落无声之愿');
+    await expectLater(current.save(sample('非法档位', 9.7)), throwsFormatException);
+    await expectLater(
+      current.save(sample('冰' * (maxLibraryBytes ~/ 3 + 1), 6.3)),
+      throwsFormatException,
+    );
+    expect((await current.load()).echoes.single.name, '冰盈舞者');
   });
 
   test('拒绝超限或 UTF-8 损坏的本地文件', () async {
@@ -168,5 +249,106 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('退出刷新等待期间追加的写入也必须完成', () async {
+    final queue = LibraryWriteQueue();
+    final releaseFirst = Completer<void>();
+    final secondStarted = Completer<void>();
+    final releaseSecond = Completer<void>();
+    final first = queue.enqueue(() => releaseFirst.future);
+    var finished = false;
+    final flush = queue.flush().then((_) => finished = true);
+    final second = queue.enqueue(() async {
+      secondStarted.complete();
+      await releaseSecond.future;
+    });
+    releaseFirst.complete();
+    await secondStarted.future;
+    expect(finished, isFalse);
+    releaseSecond.complete();
+    await Future.wait([first, second, flush]);
+    expect(finished, isTrue);
+  });
+
+  test('后提交的校验失败不能早于上次成功保存返回', () async {
+    final current = store();
+    final sequence = <String>[];
+    final valid = current
+        .save(Library.empty().copyWith(resourceMode: 'auto'))
+        .then((_) => sequence.add('已保存'));
+    final invalid = current
+        .save(Library.empty().copyWith(resourceMode: 'bad'))
+        .catchError((Object error) {
+          expect(error, isA<FormatException>());
+          sequence.add('校验失败');
+        });
+    await Future.wait([valid, invalid]);
+    expect(sequence, ['已保存', '校验失败']);
+    expect((await current.load()).resourceMode, 'auto');
+  });
+
+  test('两个窗口共享档案时，旧快照不能覆盖新建、修改或删除', () async {
+    final a = store();
+    final b = store();
+    final original = await a.load();
+    await b.load();
+    final conflict = throwsA(
+      isA<LibraryChangedException>().having(
+        (error) => error.message,
+        '冲突提示',
+        contains('重新打开'),
+      ),
+    );
+    await a.save(original.copyWith(resourceMode: 'balanced'));
+    await expectLater(b.save(original), conflict);
+    expect((await b.load()).resourceMode, 'balanced');
+    await a.save(original.copyWith(resourceMode: 'experience'));
+    await expectLater(b.save(original), conflict);
+    expect((await b.load()).resourceMode, 'experience');
+    final local = File(path.join(applicationDirectory.path, 'library.json'));
+    await local.delete();
+    await expectLater(a.save(original), conflict);
+    expect(await local.exists(), isFalse);
+    await a.load();
+    await a.save(original.copyWith(resourceMode: 'tuners'));
+    expect((await store().load()).resourceMode, 'tuners');
+  });
+
+  test('同一份空档案的两个并发首写只有一个成功', () async {
+    final a = store();
+    final b = store();
+    await Future.wait([a.load(), b.load()]);
+    Future<String?> write(LibraryStore instance, String mode) async {
+      try {
+        await instance.save(Library.empty().copyWith(resourceMode: mode));
+        return mode;
+      } on FormatException {
+        return null;
+      }
+    }
+
+    final results = await Future.wait([write(a, 'auto'), write(b, 'tuners')]);
+    final winner = results.whereType<String>().single;
+    expect((await store().load()).resourceMode, winner);
+  });
+
+  test('损坏的档案可从备份恢复，另一个窗口不能覆盖恢复结果', () async {
+    await applicationDirectory.create();
+    final local = File(path.join(applicationDirectory.path, 'library.json'));
+    for (final bytes in [
+      utf8.encode('{'),
+      [0xff],
+      List<int>.filled(maxLibraryBytes + 1, 0),
+    ]) {
+      await local.writeAsBytes(bytes);
+      final a = store();
+      final b = store();
+      await expectLater(a.load(), throwsFormatException);
+      await expectLater(b.load(), throwsFormatException);
+      await a.save(Library.empty().copyWith(resourceMode: 'auto'));
+      await expectLater(b.save(Library.empty()), throwsFormatException);
+      expect((await store().load()).resourceMode, 'auto');
+    }
   });
 }

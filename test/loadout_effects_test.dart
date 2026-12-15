@@ -186,6 +186,19 @@ void main() {
       expect(sonatas([nightmare, phantom]).single.duplicateSpecies, ['梦魇·无冠者']);
     });
 
+    test('选槽排除当前槽，按顺序返回同套装的全部冲突槽位', () {
+      final reference = catalogEcho('6000194', setId: '27');
+      final phantom = catalogEcho('6010194', setId: '27');
+      final otherSet = catalogEcho('6010194', setId: '28');
+      final equipped = [reference, null, otherSet, phantom, reference];
+      final check = effects.sonataConflictLookup(equipped, 3, encyclopedia);
+      expect(check(phantom)?.conflictingSlots, [0, 4]);
+      expect(check(reference)?.conflictingSlots, [0, 4]);
+      expect(check(otherSet)?.conflictingSlots, [2]);
+      expect(check(catalogEcho('6000194')), isNull);
+      expect(check(catalogEcho('6000042')), isNull);
+    });
+
     test('冠顶苍隼通过原型映射去重，分属不同合鸣时各计一件', () {
       final reference = catalogEcho('6000194', setId: '27');
       final sameSetPhantom = catalogEcho('6010194', setId: '27');

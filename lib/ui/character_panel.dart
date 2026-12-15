@@ -287,78 +287,118 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
       ...populated.difference(_detailOrder.toSet()),
     ];
 
-    final table = Table(
-      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-      defaultColumnWidth: const IntrinsicColumnWidth(),
-      border: TableBorder(
-        horizontalInside: BorderSide(color: colors.lineColor),
-      ),
-      children: [
-        TableRow(
-          decoration: BoxDecoration(
-            color: colors.fieldColor,
-            borderRadius: BorderRadius.circular(6),
+    Widget details(BuildContext context, BoxConstraints constraints) {
+      // 左右两部分共享行高，横向查看加成时属性名仍和数值对齐。
+      final height = MediaQuery.textScalerOf(context).scale(12) * 1.5 + 14;
+      Widget cell(Widget child, {bool pinned = false}) => SizedBox(
+        height: height,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Align(
+            alignment: pinned ? Alignment.centerLeft : Alignment.centerRight,
+            child: pinned
+                ? FittedBox(fit: BoxFit.scaleDown, child: child)
+                : child,
           ),
-          children: [
-            for (final (index, heading) in [
-              '属性',
-              '90级基础',
-              '武器',
-              '常驻技能',
-              '声骸',
-              '原面板',
-              if (hasBonuses) '加成后',
-            ].indexed)
-              _tableCell(
-                heading,
-                index,
-                color: colors.muted,
-                weight: FontWeight.w600,
-              ),
-          ],
         ),
-        for (final stat in ordered)
+      );
+
+      Table table({required bool pinned}) => Table(
+        defaultColumnWidth: const IntrinsicColumnWidth(),
+        border: TableBorder(
+          horizontalInside: BorderSide(color: colors.lineColor),
+        ),
+        children: [
           TableRow(
+            decoration: BoxDecoration(
+              color: colors.fieldColor,
+              borderRadius: BorderRadius.horizontal(
+                left: pinned ? const Radius.circular(6) : Radius.zero,
+                right: pinned ? Radius.zero : const Radius.circular(6),
+              ),
+            ),
             children: [
-              _tableCell(_statLabel(stat), 0, color: colors.primaryText),
-              for (final (index, source) in sources.indexed)
-                _tableCell(
-                  _valueText(stat, source[stat]),
-                  index + 1,
-                  color: !hasBonuses && index == sources.length - 1
-                      ? colors.accent
-                      : colors.primaryText,
+              for (final heading
+                  in pinned
+                      ? const ['属性']
+                      : [
+                          '90级基础',
+                          '武器',
+                          '常驻技能',
+                          '声骸',
+                          '原面板',
+                          if (hasBonuses) '加成后',
+                        ])
+                cell(
+                  _tableText(heading, colors.muted, weight: FontWeight.w600),
+                  pinned: pinned,
                 ),
-              if (hasBonuses)
-                if (preview.byStat.containsKey(stat))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 7,
-                    ),
-                    child: _StatPreview(
-                      stat: stat,
-                      original: stats.total[stat] ?? 0,
-                      preview: preview,
-                      color: colors.accent,
-                      inDetails: true,
-                    ),
-                  )
-                else
-                  _tableCell(
-                    _valueText(stat, preview.total[stat]),
-                    sources.length + 1,
-                    color: colors.accent,
-                  ),
             ],
           ),
-      ],
-    );
+          for (final stat in ordered)
+            TableRow(
+              children: [
+                if (pinned)
+                  cell(
+                    _tableText(_statLabel(stat), colors.primaryText),
+                    pinned: true,
+                  )
+                else ...[
+                  for (final (index, source) in sources.indexed)
+                    cell(
+                      _tableText(
+                        _valueText(stat, source[stat]),
+                        !hasBonuses && index == sources.length - 1
+                            ? colors.accent
+                            : colors.primaryText,
+                      ),
+                    ),
+                  if (hasBonuses)
+                    cell(
+                      preview.byStat.containsKey(stat)
+                          ? _StatPreview(
+                              stat: stat,
+                              original: stats.total[stat] ?? 0,
+                              preview: preview,
+                              color: colors.accent,
+                              inDetails: true,
+                            )
+                          : _tableText(
+                              _valueText(stat, preview.total[stat]),
+                              colors.accent,
+                            ),
+                    ),
+                ],
+              ],
+            ),
+        ],
+      );
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * .42),
+            child: table(pinned: true),
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, area) => HorizontalScrollArea(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: area.maxWidth),
+                  child: table(pinned: false),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
 
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('${character.name} · 属性明细'),
+      builder: (context) => PickerDialog(
+        title: '${character.name} · 属性明细',
+        closeLabel: '关闭',
         content: SizedBox(
           width: hasBonuses ? 820 : 660,
           child: SingleChildScrollView(
@@ -366,17 +406,7 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                LayoutBuilder(
-                  builder: (context, constraints) => SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minWidth: constraints.maxWidth,
-                      ),
-                      child: table,
-                    ),
-                  ),
-                ),
+                LayoutBuilder(builder: details),
                 if (stats.includedInherent.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(
@@ -394,12 +424,6 @@ class _CharacterPanelViewState extends State<CharacterPanelView> {
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('关闭'),
-          ),
-        ],
       ),
     );
   }
@@ -490,22 +514,15 @@ class _StatPreview extends StatelessWidget {
 String _signedStat(String stat, double value) =>
     '${value >= 0 ? '+' : ''}${_valueText(stat, value)}';
 
-Widget _tableCell(
-  String text,
-  int column, {
-  required Color color,
-  FontWeight? weight,
-}) => Padding(
-  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-  child: Text(
-    text,
-    textAlign: column == 0 ? TextAlign.left : TextAlign.right,
-    style: TextStyle(
-      color: color,
-      fontSize: 12,
-      fontWeight: weight,
-      fontFeatures: tabularFigures,
-    ),
+Widget _tableText(String text, Color color, {FontWeight? weight}) => Text(
+  text,
+  maxLines: 1,
+  softWrap: false,
+  style: TextStyle(
+    color: color,
+    fontSize: 12,
+    fontWeight: weight,
+    fontFeatures: tabularFigures,
   ),
 );
 

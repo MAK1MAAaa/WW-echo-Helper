@@ -8,6 +8,9 @@ import 'echo_theme.dart';
 
 export 'echo_theme.dart';
 
+String displayError(Object error) =>
+    error is FormatException ? error.message : error.toString();
+
 const tabularFigures = [FontFeature.tabularFigures()];
 
 IconData elementIcon(String attr) => switch (attr) {
@@ -49,6 +52,108 @@ class Panel extends StatelessWidget {
   );
 }
 
+class PickerDialog extends StatelessWidget {
+  const PickerDialog({
+    super.key,
+    required this.title,
+    required this.content,
+    this.extraAction,
+    this.closeLabel = '取消',
+  });
+
+  final String title;
+  final Widget content;
+  final Widget? extraAction;
+  final String closeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final narrow = size.width < 480;
+    final height =
+        size.height -
+        MediaQuery.viewInsetsOf(context).vertical -
+        MediaQuery.paddingOf(context).vertical;
+    final compact = height < 420;
+    final side = narrow ? 12.0 : 24.0;
+    void cancel() => Navigator.pop(context);
+    return AlertDialog(
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: narrow ? 8 : 24,
+        vertical: compact ? 6 : 16,
+      ),
+      titlePadding: compact ? const EdgeInsets.fromLTRB(16, 4, 6, 0) : null,
+      title: compact
+          ? Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                ?extraAction,
+                IconButton(
+                  tooltip: closeLabel,
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: cancel,
+                ),
+              ],
+            )
+          : Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      contentPadding: EdgeInsets.fromLTRB(
+        side,
+        compact ? 4 : 16,
+        side,
+        compact ? 12 : 8,
+      ),
+      content: content,
+      actions: compact
+          ? null
+          : [
+              ?extraAction,
+              TextButton(onPressed: cancel, child: Text(closeLabel)),
+            ],
+    );
+  }
+}
+
+class HorizontalScrollArea extends StatefulWidget {
+  const HorizontalScrollArea({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<HorizontalScrollArea> createState() => _HorizontalScrollAreaState();
+}
+
+class _HorizontalScrollAreaState extends State<HorizontalScrollArea> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+    controller: _controller,
+    thumbVisibility: true,
+    interactive: true,
+    child: ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: SingleChildScrollView(
+        controller: _controller,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(bottom: 10),
+        child: widget.child,
+      ),
+    ),
+  );
+}
+
 class SectionHeading extends StatelessWidget {
   const SectionHeading(this.title, {super.key, this.icon, this.trailing});
 
@@ -59,22 +164,31 @@ class SectionHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
-    child: Row(
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 6,
+      runSpacing: 6,
       children: [
-        if (icon != null) ...[
-          Icon(icon, color: context.colors.accent, size: 18),
-          const SizedBox(width: 8),
-        ],
-        Expanded(
-          child: Text(
-            title,
-            style: TextStyle(
-              color: context.colors.primaryText,
-              fontSize: 15,
-              letterSpacing: .25,
-              fontWeight: FontWeight.w700,
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, color: context.colors.accent, size: 18),
+              const SizedBox(width: 8),
+            ],
+            Flexible(
+              child: Text(
+                title,
+                style: TextStyle(
+                  color: context.colors.primaryText,
+                  fontSize: 15,
+                  letterSpacing: .25,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
-          ),
+          ],
         ),
         ?trailing,
       ],
@@ -83,32 +197,45 @@ class SectionHeading extends StatelessWidget {
 }
 
 class FieldLabel extends StatelessWidget {
-  const FieldLabel(this.label, this.child, {super.key});
+  const FieldLabel(this.label, this.child, {super.key, this.trailing});
 
   final String label;
   final Widget child;
+  final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(
-        label,
-        strutStyle: const StrutStyle(
-          fontSize: 12.5,
-          height: 1.4,
-          forceStrutHeight: true,
-        ),
-        style: TextStyle(
-          color: context.colors.muted,
-          fontSize: 12.5,
-          fontWeight: FontWeight.w500,
-        ),
+  Widget build(BuildContext context) {
+    final title = Text(
+      label,
+      strutStyle: const StrutStyle(
+        fontSize: 12.5,
+        height: 1.4,
+        forceStrutHeight: true,
       ),
-      const SizedBox(height: 7),
-      child,
-    ],
-  );
+      style: TextStyle(
+        color: context.colors.muted,
+        fontSize: 12.5,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (trailing case final actions?)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(child: title),
+              actions,
+            ],
+          )
+        else
+          title,
+        const SizedBox(height: 7),
+        child,
+      ],
+    );
+  }
 }
 
 class CompactSelect<T> extends StatelessWidget {
@@ -118,6 +245,8 @@ class CompactSelect<T> extends StatelessWidget {
     required this.choices,
     required this.onChanged,
     this.menuMaxHeight = 380,
+    this.menuWidth,
+    this.dense = false,
     this.highlighted = false,
     this.highlightTier,
     this.itemTier,
@@ -127,6 +256,8 @@ class CompactSelect<T> extends StatelessWidget {
   final Map<T, String> choices;
   final ValueChanged<T>? onChanged;
   final double menuMaxHeight;
+  final double? menuWidth;
+  final bool dense;
   final bool highlighted;
   final StatWeightTier? highlightTier;
   final StatWeightTier Function(T value)? itemTier;
@@ -140,7 +271,7 @@ class CompactSelect<T> extends StatelessWidget {
     final entries = choices.entries.toList();
     return Container(
       height: 39,
-      padding: const EdgeInsets.symmetric(horizontal: 11),
+      padding: EdgeInsets.symmetric(horizontal: dense ? 6 : 11),
       decoration: BoxDecoration(
         color: highlight?.bg ?? colors.fieldColor,
         border: Border.all(color: highlight?.border ?? colors.lineStrong),
@@ -154,8 +285,9 @@ class CompactSelect<T> extends StatelessWidget {
           dropdownColor: colors.panelElevated,
           iconEnabledColor: highlight?.fg ?? colors.muted,
           iconDisabledColor: colors.subtleText,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+          icon: Icon(Icons.keyboard_arrow_down_rounded, size: dense ? 16 : 18),
           menuMaxHeight: menuMaxHeight,
+          menuWidth: menuWidth,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: highlight?.fg ?? colors.primaryText,
             fontSize: 13,
@@ -310,23 +442,27 @@ class GridFields extends StatelessWidget {
     this.minimumWidth = 106,
     this.availableWidth,
     this.fillRow = true,
+    this.crossAxisAlignment = WrapCrossAlignment.start,
   });
 
   final List<Widget> fields;
   final double minimumWidth;
   final double? availableWidth;
   final bool fillRow;
+  final WrapCrossAlignment crossAxisAlignment;
+
+  static const gap = 12.0;
+
+  static int columnsFor(double maxWidth, double minimumWidth) =>
+      math.max(1, ((maxWidth + gap) / (minimumWidth + gap)).floor());
 
   Widget _buildForWidth(double maxWidth) {
     if (fields.isEmpty) return const SizedBox.shrink();
-    const gap = 12.0;
-    final capacity = math.max(
-      1,
-      ((maxWidth + gap) / (minimumWidth + gap)).floor(),
-    );
+    final capacity = columnsFor(maxWidth, minimumWidth);
     final columns = fillRow ? math.min(capacity, fields.length) : capacity;
     final width = (maxWidth - gap * (columns - 1)) / columns;
     return Wrap(
+      crossAxisAlignment: crossAxisAlignment,
       spacing: gap,
       runSpacing: gap,
       children: [

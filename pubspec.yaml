@@ -36,3 +36,5 @@ flutter:
     - assets/ocr/ppocrv5-dictionary.txt
     - assets/ocr/LICENSE
     - assets/ocr/NOTICE.md
+    - path: assets/fonts/
+      platforms: [web]

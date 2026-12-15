@@ -56,6 +56,36 @@ void main() {
   Library parse(Object? document) =>
       Library.parse(jsonEncode(document), catalog);
 
+  test('损坏档案的超长名称和 ID 只显示单行前缀，保留具体错误原因', () {
+    final long = '冰盈\n舞者 ' * 1000;
+    for (final (entries, reason) in [
+      (
+        [
+          echo('a', overrides: {'name': long, 'primary': '未知'}),
+        ],
+        '主词条无效',
+      ),
+      ([echo(long), echo(long)], '重复'),
+    ]) {
+      expect(
+        () => parse(backup(echoes: entries)),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            '简短错误原因',
+            allOf(
+              contains('冰盈'),
+              contains('…'),
+              contains(reason),
+              isNot(contains('\n')),
+              hasLength(lessThan(100)),
+            ),
+          ),
+        ),
+      );
+    }
+  });
+
   test('读取带 BOM 的 Electron 备份，保留五个槽位及中文声骸', () {
     final source = backup(
       echoes: [
@@ -281,6 +311,31 @@ void main() {
       ],
     );
     expect(oversized.serialize, throwsA(formatError('2 MiB')));
+    expect(
+      () => oversized.validatedJson(catalog),
+      throwsA(formatError('2 MiB')),
+    );
+  });
+
+  test('恰好 2 MiB 的中文档案可写入，追加资源字段越界时保留原快照', () {
+    Library makeLibrary(String name) => parse(
+      backup(
+        echoes: [
+          echo('a', overrides: {'name': name}),
+        ],
+      ),
+    );
+    final overhead =
+        utf8.encode(makeLibrary('A').validatedJson(catalog)).length - 1;
+    final available = maxLibraryBytes - overhead;
+    final library = makeLibrary('雪' * (available ~/ 3) + 'A' * (available % 3));
+    final saved = library.validatedJson(catalog);
+    expect(utf8.encode(saved), hasLength(maxLibraryBytes));
+    expect(
+      () => library.copyWith(resourceMode: 'auto').validatedJson(catalog),
+      throwsA(formatError('2 MiB')),
+    );
+    expect(library.validatedJson(catalog), saved);
   });
 
   test('配装校验角色预设、槽位数及缺失或重复的声骸引用', () {
@@ -336,6 +391,108 @@ void main() {
       () => parse(backup(echoes: [echo('a'), echo('a')])),
       throwsA(formatError('重复')),
     );
+  });
+
+  test('只改库存时仍按档案格式保存，副词条快照不受原列表变化影响', () {
+    final sub = [const StatValue('暴击', 8.1)];
+    Echo item(String name) => Echo(
+      id: 'a',
+      name: name,
+      cost: 3,
+      primary: '攻击%',
+      mainValue: 30,
+      secondaryValue: 100,
+      sub: sub,
+    );
+    final original = Library(echoes: [item('  测试"}],{声骸  ')]);
+    final first = original.validatedJson(catalog);
+    expect(first, Library.parse(original.serialize(), catalog).serialize());
+    sub[0] = const StatValue('暴击', 9.9);
+    expect(original.echoes.single.sub.single.value, 8.1);
+    expect(() => original.echoes.single.sub.clear(), throwsUnsupportedError);
+    final next = original.copyWith(
+      resourceMode: 'auto',
+      resourceInventory: const ResourceInventory(experience: 123, tuners: 40),
+    );
+    expect(
+      next.validatedJson(catalog),
+      Library.parse(next.serialize(), catalog).serialize(),
+    );
+    final updated = next.copyWith(echoes: [item('改名')]);
+    final reloaded = Library.parse(updated.validatedJson(catalog), catalog);
+    expect(reloaded.echoes.single.name, '改名');
+    expect(reloaded.echoes.single.sub.single.value, 9.9);
+    expect(original.validatedJson(catalog), first);
+  });
+
+  test('复用声骸列表时仍逐次验证配装、资源和替换后的同 ID 声骸', () {
+    final library = parse(
+      backup(
+        echoes: ['a', 'b', 'c', 'd'].map(echo).toList(),
+        loadouts: [
+          loadout(['a', 'b', 'c', 'd', null]),
+        ],
+      ),
+    );
+    final before = library.validatedJson(catalog);
+    final invalid = library.copyWith(
+      loadouts: [
+        const Loadout(
+          characterId: 1102,
+          presetFile: 'calc.json',
+          slots: ['a', 'a', null, null, null],
+        ),
+      ],
+    );
+    expect(() => invalid.validatedJson(catalog), throwsA(formatError('重复装备')));
+    expect(
+      () => library.copyWith(resourceMode: 'unknown').validatedJson(catalog),
+      throwsFormatException,
+    );
+    final more = parse(backup(echoes: [echo('d', cost: 4)])).echoes.single;
+    final edited = library.copyWith(echoes: [...library.echoes.take(3), more]);
+    expect(
+      () => edited.validatedJson(catalog),
+      throwsA(formatError('超过上限 12')),
+    );
+    final duplicate = library.copyWith(echoes: [...library.echoes, more]);
+    expect(() => duplicate.validatedJson(catalog), throwsA(formatError('重复')));
+    expect(library.validatedJson(catalog), before);
+  });
+
+  test('保存前后与合并产生的配装都不会被调用方修改槽位列表', () {
+    final slots = <String?>['a', null, null, null, null];
+    final equipped = Loadout(
+      characterId: 1102,
+      presetFile: 'calc.json',
+      slots: slots,
+    );
+    final echoList = parse(backup(echoes: [echo('a')])).echoes;
+    final first = Library(echoes: echoList, loadouts: [equipped]);
+    final next = first.copyWith(loadouts: [equipped]);
+    final saved = next.validatedJson(catalog);
+    slots[0] = 'missing';
+    for (final snapshot in [first, next]) {
+      expect(snapshot.loadouts.single.slots.first, 'a');
+      expect(
+        () => snapshot.loadouts.single.slots.clear(),
+        throwsUnsupportedError,
+      );
+      expect(snapshot.validatedJson(catalog), saved);
+    }
+    final combined = next.merge(Library.empty(), catalog);
+    expect(
+      () => combined.loadouts.single.slots.clear(),
+      throwsUnsupportedError,
+    );
+    expect(combined.validatedJson(catalog), saved);
+  });
+
+  test('合并前检查双方独立的档案，不能用覆盖同 ID 的方式掩盖损坏数据', () {
+    final valid = parse(backup(echoes: [echo('a')]));
+    final duplicate = Library(echoes: [...valid.echoes, ...valid.echoes]);
+    expect(() => valid.merge(duplicate, catalog), throwsA(formatError('重复')));
+    expect(() => duplicate.merge(valid, catalog), throwsA(formatError('重复')));
   });
 
   test('合并时按 ID 和角色预设覆盖，超出 12 COST 时保留原备份', () {

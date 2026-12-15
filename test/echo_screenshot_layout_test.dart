@@ -25,11 +25,41 @@ void main() {
     });
   }
 
-  test('缺失一行副词条数值时，其他行仍保持原位', () {
-    const expected = Rect.fromLTWH(-972, -70, 1280, 720);
-    final pixels = _drawPanel(300, 360, expected, omitted: 4);
-    _expectSameFields(locateEchoScreenshot(pixels, 300, 360), expected);
-  });
+  for (var omitted = 0; omitted < 7; omitted++) {
+    test('局部截图缺少第 ${omitted + 1} 行数值且行间有噪点时，其余行仍保持原位', () {
+      const expected = Rect.fromLTWH(-972, -70, 1280, 720);
+      final pixels = _drawPanel(300, 360, expected, omitted: omitted);
+      for (var y = 155; y <= 158; y++) {
+        final offset = (y * 300 + 250) * 4;
+        pixels.fillRange(offset, offset + 8, 200);
+      }
+      _expectSameFields(locateEchoScreenshot(pixels, 300, 360), expected);
+    });
+  }
+
+  for (final (description, offset, height) in [
+    ('第一主词条', -179.0, 152),
+    ('末行副词条', -85.0, 211),
+  ]) {
+    test('详情栏连同${description}整行裁掉时不挪动其他行', () {
+      final expected = Rect.fromLTWH(-972, offset, 1280, 720);
+      final pixels = _drawPanel(300, height, expected);
+      _expectSameFields(locateEchoScreenshot(pixels, 300, height), expected);
+    });
+  }
+
+  for (final omitted in [0, 6]) {
+    test('缩小的详情栏缺少第 ${omitted + 1} 行数值时，忽略前两行之间的亮点', () {
+      const expected = Rect.fromLTWH(-780, -53, 1024, 576);
+      final pixels = _drawPanel(250, 300, expected, omitted: omitted);
+      final y = omitted == 0 ? 109 : 90;
+      for (var line = y - 1; line <= y + 1; line++) {
+        final offset = (line * 250 + 196) * 4;
+        pixels.fillRange(offset, offset + 8, 200);
+      }
+      _expectSameFields(locateEchoScreenshot(pixels, 250, 300), expected);
+    });
+  }
 
   test('可见行不足时按游戏画面定位，忽略底部单侧黑边', () {
     final pixels = Uint8List(960 * 720 * 4);
@@ -45,25 +75,40 @@ void main() {
     const height = 430;
     const layout = Rect.fromLTWH(-980, -75, 1280, 720);
     final source = _drawPanel(width, height, layout);
-    final buffer = await ImmutableBuffer.fromUint8List(source);
-    final descriptor = ImageDescriptor.raw(
-      buffer,
-      width: width,
-      height: height,
-      pixelFormat: PixelFormat.rgba8888,
-    );
-    final codec = await descriptor.instantiateCodec();
-    final image = (await codec.getNextFrame()).image;
-    final png = await image.toByteData(format: ImageByteFormat.png);
-    image.dispose();
-    codec.dispose();
-    descriptor.dispose();
-    buffer.dispose();
-    final normalized = await normalizeEchoScreenshot(png!.buffer.asUint8List());
+    final normalized = await _normalizePng(source, width, height);
     expect(normalized.length, 1280 * 720 * 4);
     expect(normalized[(285 * 1280 + 1224) * 4 + 3], 200);
     expect(normalized[(285 * 1280 + 1226) * 4 + 3], 0);
     expect(normalized[(512 * 1280 + 1050) * 4 + 3], 0);
+  });
+
+  for (final (label, layout) in [
+    ('全屏', const Rect.fromLTWH(0, 0, 2560, 1440)),
+    ('四周黑边', const Rect.fromLTWH(640, 360, 1280, 720)),
+  ]) {
+    test('高分辨率 PNG $label 保留末行数值的细笔画', () async {
+      const width = 2560;
+      const height = 1440;
+      final source = _drawPanel(width, height, layout);
+      final normalized = await _normalizePng(source, width, height);
+      int alpha(int x) => normalized[(308 * 1280 + x) * 4 + 3];
+      expect(alpha(1224), greaterThan(150));
+      expect(alpha(1226), lessThan(40));
+      expect(alpha(1221), lessThan(40));
+    });
+  }
+
+  test('图片内容损坏时返回可理解的读取错误', () async {
+    await expectLater(
+      normalizeEchoScreenshot(Uint8List.fromList([1, 2, 3, 4])),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          '图片格式',
+          contains('PNG'),
+        ),
+      ),
+    );
   });
 
   test('未定位到面板时默认按右侧对齐，标准截图保持原坐标', () {
@@ -140,4 +185,22 @@ Uint8List _drawPanel(int width, int height, Rect layout, {int? omitted}) {
     }
   }
   return pixels;
+}
+
+Future<Uint8List> _normalizePng(Uint8List source, int width, int height) async {
+  final buffer = await ImmutableBuffer.fromUint8List(source);
+  final descriptor = ImageDescriptor.raw(
+    buffer,
+    width: width,
+    height: height,
+    pixelFormat: PixelFormat.rgba8888,
+  );
+  final codec = await descriptor.instantiateCodec();
+  final image = (await codec.getNextFrame()).image;
+  final png = await image.toByteData(format: ImageByteFormat.png);
+  image.dispose();
+  codec.dispose();
+  descriptor.dispose();
+  buffer.dispose();
+  return normalizeEchoScreenshot(png!.buffer.asUint8List());
 }

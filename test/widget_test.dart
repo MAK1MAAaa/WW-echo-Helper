@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,12 +10,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ww_echo_helper/data/echo_encyclopedia.dart';
 import 'package:ww_echo_helper/data/library.dart';
 import 'package:ww_echo_helper/data/library_store.dart';
+import 'package:ww_echo_helper/data/library_write_queue.dart';
 import 'package:ww_echo_helper/domain/character_stats.dart';
 import 'package:ww_echo_helper/domain/loadout_effects.dart';
 import 'package:ww_echo_helper/domain/scoring.dart';
 import 'package:ww_echo_helper/domain/weapon_catalog.dart';
 import 'package:ww_echo_helper/main.dart';
 import 'package:ww_echo_helper/ui/components.dart';
+import 'package:ww_echo_helper/ui/echo_catalog_picker.dart';
 import 'package:ww_echo_helper/ui/echo_preview.dart';
 import 'package:ww_echo_helper/ui/loadout_effects.dart';
 
@@ -29,7 +33,10 @@ class _TestStore extends LibraryStore {
   Library saved;
   Library? exported;
   String? incoming;
+  Completer<String?>? pendingImport;
   bool darkMode = false;
+  Future<void> Function()? beforeSave;
+  Future<void> Function()? beforeLoad;
 
   @override
   Future<void> saveDarkMode(bool dark) async {
@@ -40,21 +47,40 @@ class _TestStore extends LibraryStore {
   Future<bool> loadDarkMode() async => darkMode;
 
   @override
-  Future<Library> load() async => saved;
+  Future<Library> load() async {
+    if (beforeLoad case final check?) await check();
+    return saved;
+  }
 
   @override
   Future<void> save(Library library) async {
+    if (beforeSave case final check?) await check();
     saved = Library.parse(library.serialize(), catalog);
   }
 
   @override
-  Future<String?> importJson() async => incoming;
+  Future<String?> importJson() async {
+    if (pendingImport case final reader?) return reader.future;
+    return incoming;
+  }
 
   @override
   Future<bool> exportJson(Library library) async {
     exported = library;
     return true;
   }
+}
+
+class _QueuedStore extends _TestStore {
+  _QueuedStore(super.catalog, super.saved);
+  final _queue = LibraryWriteQueue();
+
+  @override
+  Future<void> save(Library library) =>
+      _queue.enqueue(() => super.save(library));
+
+  @override
+  Future<void> flush() => _queue.flush();
 }
 
 void main() {
@@ -230,6 +256,538 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  Future<void> openWithStore(WidgetTester tester, _TestStore store) async {
+    await tester.binding.setSurfaceSize(const Size(1080, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      EchoHelperApp(
+        catalog: catalog,
+        encyclopedia: encyclopedia,
+        characterStats: characterStats,
+        weapons: weapons,
+        store: store,
+        initialLibrary: store.saved,
+      ),
+    );
+  }
+
+  testWidgets('大字体窄屏能切换三页并在短窗口处理保存失败', (tester) async {
+    final store = _TestStore(catalog, Library(echoes: [echo]));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await openWithStore(tester, store);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    await tester.binding.setSurfaceSize(null);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    for (final page in ['角色配装', '声骸仓库']) {
+      await tester.tap(find.widgetWithText(TextButton, page));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+    final edit = find.widgetWithText(OutlinedButton, '编辑');
+    await tester.dragUntilVisible(
+      edit,
+      find.byType(CustomScrollView),
+      const Offset(0, -250),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    tester.view.physicalSize = const Size(568, 245);
+    await tester.pumpAndSettle();
+    store.beforeSave = () async =>
+        throw FileSystemException('无法写入', '较长的档案路径/' * 20);
+    final save = find.widgetWithText(FilledButton, '保存声骸');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('保存失败').hitTestable(), findsOneWidget);
+    expect(save.hitTestable(), findsOneWidget);
+    tester.view.physicalSize = const Size(320, 245);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(save.hitTestable(), findsOneWidget);
+    final body = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(tester.getSize(body.first).height, greaterThanOrEqualTo(44));
+    store.beforeSave = null;
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('小屏弹出键盘后仍能看见角色关键词并点选首个结果', (tester) async {
+    final store = _TestStore(catalog, Library.empty());
+    await openWithStore(tester, store);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    await tester.binding.setSurfaceSize(null);
+    await tester.pumpAndSettle();
+    final fixed = find.byKey(const ValueKey('echo-fixed-main-stat'));
+    final character = find.byKey(const ValueKey('stop-character'));
+    await tester.tap(character);
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 315);
+    final search = find.byKey(const ValueKey('character-search'));
+    await tester.enterText(search, '吟霖 导电');
+    await tester.pumpAndSettle();
+    final editable = find.descendant(
+      of: search,
+      matching: find.byType(EditableText),
+    );
+    expect(tester.getSize(editable).width, greaterThanOrEqualTo(76));
+    final item = find.widgetWithText(ListTile, '吟霖');
+    expect(item.hitTestable(), findsOneWidget);
+    await tester.tap(item);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: character, matching: find.textContaining('吟霖')),
+      findsOneWidget,
+    );
+    expect(tester.getSize(fixed).width, greaterThanOrEqualTo(140));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('小横屏可以清空专武搜索、重新筛选并装备', (tester) async {
+    final store = _TestStore(catalog, Library.empty());
+    await openWithStore(tester, store);
+    await tester.tap(find.widgetWithText(TextButton, '角色配装'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('loadout-weapon-picker')));
+    await tester.pumpAndSettle();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(568, 245);
+    addTearDown(tester.view.reset);
+    await tester.binding.setSurfaceSize(null);
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('loadout-weapon-search'));
+    await tester.enterText(search, '散华');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('清除搜索'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+    await tester.enterText(search, '散华　专武');
+    await tester.pumpAndSettle();
+    final weapon = find.byKey(const ValueKey('loadout-weapon-test-sword'));
+    expect(weapon.hitTestable(), findsOneWidget);
+    await tester.tap(weapon);
+    await tester.pumpAndSettle();
+    expect(store.saved.loadouts.single.weaponId, 'test-sword');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('档案损坏时窄横屏仓库仍能用备份替换恢复', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(568, 280);
+    addTearDown(tester.view.reset);
+    final store = _TestStore(catalog, Library.empty());
+    await tester.pumpWidget(
+      EchoHelperApp(
+        catalog: catalog,
+        encyclopedia: encyclopedia,
+        characterStats: characterStats,
+        weapons: weapons,
+        store: store,
+        initialLibrary: store.saved,
+        loadError: '异常的长路径和错误信息' * 80,
+      ),
+    );
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('本地档案读取失败'), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, '导出 JSON'),
+          )
+          .onPressed,
+      isNull,
+    );
+    store.incoming = Library(echoes: [echo]).serialize();
+    await tester.tap(find.widgetWithText(OutlinedButton, '导入 JSON'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '合并导入'))
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.text('替换本地'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('本地档案读取失败'), findsNothing);
+    expect(store.saved.echoes.single.id, echo.id);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, '导出 JSON'),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('等待导入时禁止再次导入或编辑旧档，取消和替换后恢复操作', (tester) async {
+    final store = _TestStore(catalog, Library(echoes: [echo]));
+    await openWithStore(tester, store);
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pumpAndSettle();
+    final importButton = find.widgetWithText(OutlinedButton, '导入 JSON');
+    final edit = find.widgetWithText(OutlinedButton, '编辑');
+    final create = find.widgetWithText(FilledButton, '新建声骸');
+    for (final replace in [false, true]) {
+      final read = store.pendingImport = Completer<String?>();
+      await tester.tap(importButton);
+      await tester.pumpAndSettle();
+      expect(tester.widget<OutlinedButton>(importButton).onPressed, isNull);
+      expect(tester.widget<FilledButton>(create).onPressed, isNull);
+      expect(edit, findsNothing);
+      read.complete(
+        replace
+            ? store.saved.serialize().replaceFirst(echo.name, '更新的声骸')
+            : null,
+      );
+      await tester.pumpAndSettle();
+      if (replace) {
+        await tester.tap(find.text('替换本地'));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.widget<OutlinedButton>(importButton).onPressed, isNotNull);
+      expect(tester.widget<FilledButton>(create).onPressed, isNotNull);
+      expect(edit, findsOneWidget);
+    }
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, '更新的声骸'), findsOneWidget);
+  });
+
+  testWidgets('横屏小窗口导入可查看资源预览并合并，无效备份不覆盖档案', (tester) async {
+    final store = _TestStore(catalog, Library(echoes: [echo]));
+    await openWithStore(tester, store);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(568, 280);
+    addTearDown(tester.view.reset);
+    await tester.binding.setSurfaceSize(null);
+    await tester.pumpAndSettle();
+    final importButton = find.widgetWithText(OutlinedButton, '导入 JSON');
+    store.incoming = Library(
+      resourceInventory: const ResourceInventory(
+        experience: 120000,
+        tuners: 80,
+      ),
+      resourceMode: 'auto',
+    ).serialize();
+    await tester.tap(importButton);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.textContaining('背包余量 120000'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('背包余量 120000').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('合并导入'));
+    await tester.pumpAndSettle();
+    expect(store.saved.echoes.single.name, echo.name);
+    expect(store.saved.resourceInventory?.tuners, 80);
+    final previous = store.saved;
+    store.incoming = '{';
+    await tester.tap(importButton);
+    await tester.pumpAndSettle();
+    expect(find.text('导入失败。文件内容不是有效的 JSON'), findsOneWidget);
+    expect(store.saved, same(previous));
+  });
+
+  testWidgets('写入失败保留声骸编辑草稿，重试期间禁止重复保存和关闭弹窗', (tester) async {
+    final store = _TestStore(catalog, Library(echoes: [echo]));
+    await openWithStore(tester, store);
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '编辑'));
+    await tester.pumpAndSettle();
+    const name = '保留我的修改';
+    await tester.enterText(find.widgetWithText(TextField, echo.name), name);
+    final save = find.widgetWithText(FilledButton, '保存声骸');
+    store.beforeSave = () async => throw const FormatException('模拟存储空间不足');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, name), findsOneWidget);
+    expect(find.textContaining('模拟存储空间不足'), findsOneWidget);
+    expect(store.saved.echoes.single.name, echo.name);
+    final pending = Completer<void>();
+    var attempts = 0;
+    store.beforeSave = () {
+      attempts++;
+      return pending.future;
+    };
+    await tester.tap(save);
+    await tester.pump();
+    await tester.tapAt(
+      tester.getCenter(find.byType(AlertDialog)).translate(0, 360),
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(attempts, 1);
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(store.saved.echoes.single.name, name);
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('退出等待的保存失败时留在编辑器，成功重试后允许退出', (tester) async {
+    final store = _QueuedStore(catalog, Library(echoes: [echo]));
+    await openWithStore(tester, store);
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '编辑'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, echo.name), '退出前的草稿');
+    final save = find.widgetWithText(FilledButton, '保存声骸');
+    for (final succeeds in [false, true]) {
+      final write = Completer<void>();
+      store.beforeSave = () => write.future;
+      await tester.tap(save);
+      await tester.pump();
+      final exit = tester.binding.handleRequestAppExit();
+      await tester.pump();
+      if (succeeds) {
+        write.complete();
+      } else {
+        write.completeError(const FormatException('写入失败'));
+      }
+      await tester.pumpAndSettle();
+      if (succeeds) {
+        expect(await exit, AppExitResponse.exit);
+        expect(store.saved.echoes.single.name, '退出前的草稿');
+      } else {
+        expect(await exit, AppExitResponse.cancel);
+        expect(find.widgetWithText(TextField, '退出前的草稿'), findsOneWidget);
+        expect(store.saved.echoes.single.name, echo.name);
+      }
+    }
+  });
+
+  Future<void> editFromOldWindow(WidgetTester tester, _TestStore store) async {
+    await openWithStore(tester, store);
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '编辑'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, echo.name), '当前草稿');
+    store.beforeSave = () async => throw const LibraryChangedException('档案已更改');
+    await tester.tap(find.widgetWithText(FilledButton, '保存声骸'));
+    await tester.pumpAndSettle();
+    store.beforeSave = null;
+    expect(find.text('载入最新档案'), findsOneWidget);
+    expect(find.text('删除声骸'), findsNothing);
+  }
+
+  testWidgets('编辑冲突时载入最新档案，保留草稿与另一窗口保存的背包', (tester) async {
+    final store = _TestStore(catalog, Library(echoes: [echo]));
+    await editFromOldWindow(tester, store);
+    final latest = store.saved = Library.parse(
+      store.saved
+          .copyWith(
+            resourceInventory: const ResourceInventory(
+              experience: 2000,
+              tuners: 30,
+            ),
+          )
+          .serialize(),
+      catalog,
+    );
+    store.beforeLoad = () async => throw const FormatException('无法读取最新档案');
+    await tester.tap(find.text('载入最新档案'));
+    await tester.pumpAndSettle();
+    expect(find.text('载入失败。无法读取最新档案'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '当前草稿'), findsOneWidget);
+    store.beforeLoad = null;
+    await tester.tap(find.text('载入最新档案'));
+    await tester.pumpAndSettle();
+    expect(store.saved, same(latest));
+    expect(find.widgetWithText(TextField, '当前草稿'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '保存声骸'));
+    await tester.pumpAndSettle();
+    expect(store.saved.echoes.single.id, echo.id);
+    expect(store.saved.echoes.single.name, '当前草稿');
+    expect(store.saved.resourceInventory?.tuners, 30);
+  });
+
+  for (final removed in [false, true]) {
+    testWidgets('另一窗口${removed ? '删除' : '修改'}了同一件声骸，旧表单只能另存', (tester) async {
+      final store = _TestStore(catalog, Library(echoes: [echo]));
+      await editFromOldWindow(tester, store);
+      final latest = store.saved = removed
+          ? Library.empty()
+          : Library.parse(
+              store.saved.serialize().replaceFirst('8.1', '6.3'),
+              catalog,
+            );
+      await tester.tap(find.text('载入最新档案'));
+      await tester.pumpAndSettle();
+      expect(store.saved, same(latest));
+      expect(find.text('删除声骸'), findsNothing);
+      expect(find.text('保存声骸'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, '另存为新声骸'));
+      await tester.pumpAndSettle();
+      expect(store.saved.echoes, hasLength(removed ? 1 : 2));
+      final draft = store.saved.echoes.first;
+      expect(draft.id, isNot(echo.id));
+      expect(draft.name, '当前草稿');
+      expect(draft.sub.first.value, 8.1);
+      expect(
+        store.saved.echoById(echo.id)?.sub.first.value,
+        removed ? null : 6.3,
+      );
+    });
+  }
+
+  Library equippedSample() {
+    const target = Echo(
+      id: 'target',
+      name: '装备中的一费',
+      cost: 1,
+      primary: '攻击%',
+      mainValue: 18,
+      secondaryValue: 2280,
+      sub: [],
+    );
+    const other = Echo(
+      id: 'other',
+      name: '另一个四费',
+      cost: 4,
+      primary: '暴击',
+      mainValue: 22,
+      secondaryValue: 150,
+      sub: [],
+    );
+    const three = Echo(
+      id: 'three',
+      name: '三费',
+      cost: 3,
+      primary: '攻击%',
+      mainValue: 30,
+      secondaryValue: 100,
+      sub: [],
+    );
+    return Library(
+      echoes: [target, echo, other, three],
+      loadouts: const [
+        Loadout(
+          characterId: 1102,
+          presetFile: 'calc.json',
+          slots: ['target', null, null, null, null],
+        ),
+        Loadout(
+          characterId: 1302,
+          presetFile: 'calc.json',
+          slots: ['other', 'three', 'sanhua-sample', null, 'target'],
+        ),
+      ],
+    );
+  }
+
+  testWidgets('载入最新配装后按新 COST 上限校验原草稿', (tester) async {
+    final latest = equippedSample();
+    final original = latest.echoes.first;
+    final store = _TestStore(catalog, Library(echoes: [original]));
+    await openWithStore(tester, store);
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '编辑'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '4C'));
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(FilledButton, '保存声骸');
+    store.beforeSave = () async => throw const LibraryChangedException('配装已更新');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    store.beforeSave = null;
+    store.saved = latest;
+    await tester.tap(find.text('载入最新档案'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    expect(find.textContaining('最多可用 1 COST'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, '1C'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('最多可用'), findsNothing);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(store.saved.echoById(original.id)?.cost, 1);
+    expect(store.saved.loadouts.last.slots.last, original.id);
+  });
+
+  testWidgets('编辑已装备声骸时所有配装共同限制可选 COST 和图鉴', (tester) async {
+    final library = equippedSample();
+    final store = _TestStore(
+      catalog,
+      Library.parse(library.serialize(), catalog),
+    );
+    await openWithStore(tester, store);
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('warehouse-echo-target')),
+        matching: find.text('编辑'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in ['3C', '4C']) {
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label))
+            .onSelected,
+        isNull,
+      );
+    }
+    await tester.tap(find.text('从图鉴选择'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('echo-catalog-dreamless')), findsNothing);
+    expect(find.byKey(const ValueKey('echo-catalog-wolf')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('echo-catalog-wolf')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '保存声骸'));
+    await tester.pumpAndSettle();
+    expect(store.saved.echoes.first.name, '霜鬃狼');
+    expect(store.saved.loadouts.last.slots.last, library.echoes.first.id);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('背包余量立即写入失败时恢复输入和自动判断，之后仍可保存', (tester) async {
+    final store = _TestStore(
+      catalog,
+      Library(
+        resourceMode: 'auto',
+        resourceInventory: const ResourceInventory(
+          experience: 120000,
+          tuners: 80,
+        ),
+      ),
+    );
+    await openWithStore(tester, store);
+    store.beforeSave = () async => throw const FormatException('模拟写入失败');
+    await tester.enterText(find.widgetWithText(TextField, '120000'), '900');
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, '120000'), findsOneWidget);
+    expect(find.textContaining('模拟写入失败'), findsOneWidget);
+    expect(store.saved.resourceInventory?.experience, 120000);
+    store.beforeSave = null;
+    await tester.enterText(find.widgetWithText(TextField, '80'), '101');
+    await tester.pumpAndSettle();
+    expect(store.saved.resourceInventory?.experience, 120000);
+    expect(store.saved.resourceInventory?.tuners, 101);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('自动余量、手动档恢复和 JSON 导出贯通桌面界面', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1024, 768));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -263,6 +821,16 @@ void main() {
     expect(find.text('80'), findsOneWidget);
     expect(find.text('自动判断'), findsOneWidget);
 
+    for (final tab in ['角色配装', '声骸仓库', '止损计算']) {
+      await tester.tap(find.widgetWithText(TextButton, tab));
+      await tester.pumpAndSettle();
+    }
+    await tester.enterText(find.widgetWithText(TextField, '80'), '95');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '导出 JSON'));
+    await tester.pump();
+    expect(store.exported?.resourceInventory?.tuners, 95);
+
     final manual = find.widgetWithText(ChoiceChip, '偏缺经验');
     await tester.ensureVisible(manual);
     await tester.tap(manual);
@@ -275,7 +843,7 @@ void main() {
     await tester.tap(find.widgetWithText(OutlinedButton, '导出 JSON'));
     await tester.pump();
     expect(store.exported?.resourceMode, 'experience');
-    expect(store.exported?.resourceInventory?.tuners, 80);
+    expect(store.exported?.resourceInventory?.tuners, 95);
     expect(store.exported?.echoes.single.id, echo.id);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -655,8 +1223,9 @@ void main() {
   });
 
   testWidgets('窄屏可从空仓库新建声骸，选图和粘贴入口均可直接点击', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(360, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
     final library = Library.empty();
     await tester.pumpWidget(
       EchoHelperApp(
@@ -731,6 +1300,214 @@ void main() {
     expect(store.saved.loadouts.single.slots.first, echo.id);
     expect(find.text(updatedName), findsOneWidget);
     expect(find.text('4 / 12'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('旧档按图鉴还原套装，仓库、参考和编辑器使用一致的名称', (tester) async {
+    Echo saved(String id, String name, {String? setId, String? setName}) =>
+        Echo(
+          id: id,
+          name: name,
+          cost: 4,
+          primary: '暴击',
+          mainValue: 22,
+          secondaryValue: 150,
+          sub: const [],
+          setId: setId,
+          setName: setName,
+        );
+    final store = _TestStore(
+      catalog,
+      Library(
+        echoes: [
+          saved('legacy-id', '仅有 ID', setId: 'healing'),
+          saved('legacy-name', '仅有名称', setName: '轻云出月'),
+          saved('legacy-implicit', '无妄者'),
+        ],
+      ),
+    );
+    await openWithStore(tester, store);
+    String? cardSet(String key) => tester
+        .widget<EchoSummaryCard>(find.byKey(ValueKey(key)))
+        .setNameOverride;
+    await tester.tap(find.byKey(const ValueKey('stop-reference-picker-0')));
+    await tester.pumpAndSettle();
+    expect(cardSet('warehouse-echo-legacy-id'), '隐世回光');
+    await tester.tap(
+      find.byKey(const ValueKey('warehouse-echo-legacy-implicit')),
+    );
+    await tester.pumpAndSettle();
+    expect(cardSet('stop-reference-echo-0'), '沉日劫明');
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pumpAndSettle();
+    expect(cardSet('warehouse-echo-legacy-id'), '隐世回光');
+    await tester.tap(find.byKey(const ValueKey('warehouse-set')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('沉日劫明').last);
+    await tester.pumpAndSettle();
+    expect(find.text('无妄者'), findsOneWidget);
+    expect(find.text('仅有 ID'), findsNothing);
+    await tester.tap(find.text('清除筛选'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('warehouse-echo-legacy-name')),
+        matching: find.text('编辑'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CompactSelect<String>>(
+            find.byKey(const ValueKey('echo-editor-set')),
+          )
+          .value,
+      'energy',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '保存声骸'));
+    await tester.pumpAndSettle();
+    expect(store.saved.echoes[1].setName, '轻云出月');
+    expect(store.saved.echoes[1].setId, 'energy');
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('warehouse-echo-legacy-implicit')),
+        matching: find.text('编辑'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    String? shownSet() => tester
+        .widget<CompactSelect<String>>(
+          find.byKey(const ValueKey('echo-editor-set')),
+        )
+        .value;
+    expect(shownSet(), 'havoc');
+    await tester.enterText(find.widgetWithText(TextField, '无妄者'), '鸣钟之龟');
+    await tester.pumpAndSettle();
+    expect(shownSet(), isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, '保存声骸'));
+    await tester.pumpAndSettle();
+    expect(store.saved.echoes.last.name, '鸣钟之龟');
+    expect(store.saved.echoes.last.setName, isNull);
+    expect(store.saved.echoes.last.setId, isNull);
+    expect(cardSet('warehouse-echo-legacy-implicit'), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('小屏弹出键盘后图鉴仍可滚动选择，搜索兼容分隔符与全角字母', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.reset);
+    final book = EchoEncyclopedia.fromJson({
+      'sets': [
+        {'id': 'snow', 'name': '雪落无声之愿'},
+      ],
+      'echoes': [
+        for (final (id, name) in [('one', '异相·双极·渊陨重锋'), ('two', '岩蛛S4型')])
+          {
+            'id': id,
+            'name': name,
+            'cost': 3,
+            'setIds': ['snow'],
+          },
+      ],
+    });
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final choice = showEchoCatalogPicker(
+      tester.element(find.byType(Scaffold)),
+      encyclopedia: book,
+      maxCost: 4,
+    );
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final input = find.byKey(const Key('echo-catalog-search'));
+    await tester.enterText(input, '异相 双极渊陨');
+    await tester.pumpAndSettle();
+    expect(find.text('没有符合条件的声骸'), findsNothing);
+    await tester.enterText(input, '岩蛛ｓ４');
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const Key('echo-catalog-two'));
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect((await choice)?.species.name, '岩蛛S4型');
+  });
+
+  testWidgets('大仓库与选槽弹窗按需构建卡片，仍可搜索和装备列表末尾的声骸', (tester) async {
+    final library = Library(
+      echoes: [
+        for (var i = 0; i < 300; i++)
+          Echo(
+            id: 'bulk-$i',
+            name: '库存编号$i',
+            catalogId: i == 299 ? 'wolf' : null,
+            cost: 1,
+            primary: '攻击%',
+            mainValue: 18,
+            secondaryValue: 2280,
+            sub: const [],
+          ),
+      ],
+    );
+    final store = _TestStore(catalog, library);
+    await openWithStore(tester, store);
+    final cards = find.byType(EchoSummaryCard);
+    expect(
+      find.byType(EchoSummaryCard, skipOffstage: false).evaluate().length,
+      0,
+    );
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pumpAndSettle();
+    expect(cards.evaluate().length, inInclusiveRange(1, 60));
+    expect(find.text('已存声骸 · 300'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('warehouse-sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('评分从高到低').last);
+    await tester.pumpAndSettle();
+    final ranked = tester.widgetList<EchoSummaryCard>(cards).toList();
+    expect(ranked.length, inInclusiveRange(2, 60));
+    expect(
+      ranked.map((card) => card.echo.id),
+      library.echoes.take(ranked.length).map((echo) => echo.id),
+      reason: '同分时保留入库顺序',
+    );
+    final search = find.byKey(const ValueKey('warehouse-search'));
+    await tester.enterText(search, '编号299');
+    await tester.pumpAndSettle();
+    expect(find.text('库存编号299'), findsOneWidget);
+    expect(cards, findsOneWidget);
+    await tester.tap(find.text('清除筛选'));
+    await tester.pumpAndSettle();
+    await tester.drag(cards.first, const Offset(0, -620));
+    await tester.pumpAndSettle();
+    expect(find.text('库存编号0').hitTestable(), findsNothing);
+    await tester.tap(find.byTooltip('返回顶部'));
+    await tester.pumpAndSettle();
+    expect(search.hitTestable(), findsOneWidget);
+    expect(find.byTooltip('返回顶部'), findsNothing);
+    await tester.enterText(search, '霜鬃狼');
+    await tester.pumpAndSettle();
+    expect(find.text('库存编号299'), findsOneWidget);
+    expect(cards, findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '角色配装'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('loadout-slot-picker-0')));
+    await tester.pumpAndSettle();
+    expect(cards.evaluate().length, inInclusiveRange(1, 60));
+    final searchPosition = tester.getCenter(search);
+    await tester.enterText(search, '查无此物');
+    await tester.pumpAndSettle();
+    expect(find.text('没有符合条件的声骸'), findsOneWidget);
+    expect(tester.getCenter(search), searchPosition);
+    await tester.enterText(search, '编号299');
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(search), searchPosition);
+    await tester.tap(find.byKey(const ValueKey('warehouse-echo-bulk-299')));
+    await tester.pumpAndSettle();
+    expect(store.saved.loadouts.single.slots.first, 'bulk-299');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -825,11 +1602,16 @@ void main() {
     expect(lowRow, findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('warehouse-search')),
-      '高分',
+      '测试 高分',
     );
     await tester.pump();
     expect(lowRow, findsNothing);
     expect(highRow, findsOneWidget);
+    await tester.tap(find.byTooltip('清除搜索'));
+    await tester.pump();
+    expect(lowRow, findsOneWidget);
+    expect(highRow, findsOneWidget);
+    expect(find.text(attack.name), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1104,6 +1886,28 @@ void main() {
     expect(result('—'), findsOneWidget);
     await applyAndExpect('0%');
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('移除的参考不因重新导入同 ID 声骸而自动恢复', (tester) async {
+    final initial = Library(echoes: [echo]);
+    final store = _TestStore(catalog, initial);
+    await openWithStore(tester, store);
+    await tester.tap(find.byKey(const ValueKey('stop-reference-picker-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('warehouse-echo-${echo.id}')));
+    await tester.pumpAndSettle();
+    final card = find.byKey(const ValueKey('stop-reference-echo-0'));
+    expect(card, findsOneWidget);
+    for (final source in [Library.empty(), initial]) {
+      store.incoming = source.serialize();
+      await tester.tap(find.widgetWithText(OutlinedButton, '导入 JSON'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('替换本地'));
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+    }
+    expect(store.saved.echoes.single.id, echo.id);
+    expect(find.text('选择参考声骸 1'), findsOneWidget);
   });
 
   testWidgets('止损按条件挑选参考卡片，悬停显示词条与评分高亮', (tester) async {
@@ -1479,6 +2283,76 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('共鸣链在窄屏直接可选，横屏仍可查看节点并应用选择', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    final chains = LoadoutEffectOwner(
+      source: EffectSource.resonanceChain,
+      characterId: 1102,
+      id: '1102',
+      name: '散华',
+      effects: [
+        for (var i = 1; i <= 6; i++)
+          LoadoutEffect(
+            id: 'chain-$i',
+            name: '节点$i',
+            resonanceLevel: i,
+            description: '说明$i',
+          ),
+      ],
+    );
+    int? chosen;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: colors.buildTheme(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                final result = await showLoadoutEffects(
+                  context,
+                  characterName: '散华',
+                  owners: [chains],
+                  selected: {},
+                  resonanceLevel: 0,
+                );
+                chosen = result?.resonanceLevel;
+              },
+              child: const Text('技能'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('技能'));
+    await tester.pumpAndSettle();
+    final tab = find.byKey(
+      const ValueKey('loadout-effects-tab-resonanceChain'),
+    );
+    expect(tab.hitTestable(), findsOneWidget);
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    final last = find.byKey(const ValueKey('resonance-level-6'));
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final size in [const Size(320, 245), const Size(568, 245)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('应用加成').hitTestable(), findsOneWidget);
+      expect(tester.widget<ChoiceChip>(last).selected, isTrue);
+    }
+    await tester.ensureVisible(find.text('说明6'));
+    await tester.pumpAndSettle();
+    expect(find.text('说明6').hitTestable(), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '应用加成'));
+    await tester.pumpAndSettle();
+    expect(chosen, 6);
+  });
+
   testWidgets('配装查看技能与共鸣链，并在面板和明细中显示加成', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1024, 768));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -1665,6 +2539,12 @@ void main() {
     await tester.pumpAndSettle();
     final span = boostedText();
     expect(tester.widget<Text>(total).data, '60%');
+    await tester.binding.setSurfaceSize(const Size(520, 768));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(total).data, '60%');
+    await tester.binding.setSurfaceSize(const Size(1024, 768));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(total).data, '60%');
     expect(paintedText(span), '(25% · +6% +3% +4% +5% +17%)');
     final colored = span.children!.whereType<TextSpan>().where(
       (child) => child.style?.color != null,
@@ -1696,6 +2576,30 @@ void main() {
       tester.getCenter(detailTotal).dy,
       closeTo(tester.getCenter(detailBreakdown).dy, .5),
     );
+
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 676);
+    addTearDown(tester.view.reset);
+    await tester.binding.setSurfaceSize(null);
+    await tester.pumpAndSettle();
+    final label = find.descendant(of: detail, matching: find.text('暴击率'));
+    final table = find.descendant(
+      of: detail,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal,
+      ),
+    );
+    final labelPosition = tester.getCenter(label);
+    await tester.drag(table, const Offset(-740, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(label), labelPosition);
+    expect(tester.getCenter(detailBreakdown).dy, closeTo(labelPosition.dy, .5));
+    expect(tester.getTopRight(detailBreakdown).dx, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
+    tester.view.physicalSize = const Size(1024, 768);
+    await tester.pumpAndSettle();
     await tester.tap(close);
     await tester.pumpAndSettle();
 
@@ -1920,7 +2824,42 @@ void main() {
     });
   }
 
-  testWidgets('悬停声骸卡片与武器列表时 Tooltip 文字保持高对比度', (tester) async {
+  testWidgets('超长声骸别名不会挤掉短窗口中的详情和关闭按钮', (tester) async {
+    final alias = '测试声骸' * 120;
+    final archive = Library.parse(
+      Library(echoes: [echo]).serialize().replaceFirst(echo.name, alias),
+      catalog,
+    );
+    final store = _TestStore(catalog, archive);
+    await openWithStore(tester, store);
+    await tester.tap(find.widgetWithText(TextButton, '声骸仓库'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('warehouse-echo-${echo.id}')));
+    await tester.pumpAndSettle();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(568, 245);
+    addTearDown(tester.view.reset);
+    await tester.binding.setSurfaceSize(null);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final stats = find.byKey(const ValueKey('echo-stat-sanhua-sample-sub-暴击'));
+    await tester.ensureVisible(stats);
+    await tester.pumpAndSettle();
+    expect(stats.hitTestable(), findsOneWidget);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(store.saved.echoes.single.name, alias);
+  });
+
+  testWidgets('悬停声骸卡片与武器列表时保持主题字体和高对比度', (tester) async {
+    void expectTooltipFont(Finder text) {
+      final context = tester.element(text);
+      final fallback = DefaultTextStyle.of(context).style.fontFamilyFallback;
+      expect(fallback, isNotEmpty);
+      expect(fallback, TooltipTheme.of(context).textStyle!.fontFamilyFallback);
+    }
+
     await tester.binding.setSurfaceSize(const Size(1024, 768));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final effects = LoadoutEffectsCatalog.fromJson(
@@ -1959,6 +2898,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
 
+    expectTooltipFont(find.text('散华样例').last);
     final tooltipTitle = tester.widget<Text>(find.text('散华样例').last);
     expect(
       _contrastRatio(tooltipTitle.style!.color!, colors.panelElevated),
@@ -1992,6 +2932,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
 
+    expectTooltipFont(find.text('施放变奏技能时，攻击提升10%。'));
     final skillDesc = tester.widget<Text>(find.text('施放变奏技能时，攻击提升10%。'));
     expect(
       _contrastRatio(skillDesc.style!.color!, colors.panelElevated),

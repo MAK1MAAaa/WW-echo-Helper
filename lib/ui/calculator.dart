@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/echo_encyclopedia.dart';
 import '../data/library.dart';
 import '../domain/resource_preference.dart';
 import '../domain/scoring.dart';
@@ -125,6 +126,7 @@ class CalculatorPage extends StatefulWidget {
     super.key,
     required this.catalog,
     required this.library,
+    this.encyclopedia,
     required this.canEdit,
     required this.onModeChanged,
     required this.onInventoryChanged,
@@ -134,6 +136,7 @@ class CalculatorPage extends StatefulWidget {
 
   final EchoCatalog catalog;
   final Library library;
+  final EchoEncyclopedia? encyclopedia;
   final bool canEdit;
   final ValueChanged<String> onModeChanged;
   final ValueChanged<ResourceInventory> onInventoryChanged;
@@ -186,13 +189,20 @@ class _CalculatorPageState extends State<CalculatorPage> {
         previous.resourceInventory?.experience !=
             next.resourceInventory?.experience ||
         previous.resourceInventory?.tuners != next.resourceInventory?.tuners;
-    if (inventoryChanged) _syncInventory();
+    // 快速写入失败可能在同一帧内回退，前后库存相同，输入框仍需恢复。
+    _syncInventory();
+    var referencesChanged = false;
+    if (!identical(previous.echoes, next.echoes)) {
+      for (final (index, id) in _referenceIds.indexed) {
+        if (id.isEmpty) continue;
+        final reference = next.echoById(id);
+        if (reference == null) _referenceIds[index] = '';
+        if (previous.echoById(id) != reference) referencesChanged = true;
+      }
+    }
     if (previous.resourceMode != next.resourceMode ||
         (_mode == 'auto' && inventoryChanged) ||
-        _referenceIds.any(
-          (id) =>
-              id.isNotEmpty && _findEcho(previous, id) != _findEcho(next, id),
-        )) {
+        referencesChanged) {
       _invalidateAnalysis();
     }
   }
@@ -211,12 +221,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
     super.dispose();
   }
 
-  Echo? _findEcho(Library library, String id) =>
-      library.echoes.where((echo) => echo.id == id).firstOrNull;
-
   List<_Comparison?> _references() => [
     for (final id in _referenceIds)
-      if (_findEcho(widget.library, id) case final echo?)
+      if (widget.library.echoById(id) case final echo?)
         _Comparison(echo, scoreSavedEcho(_preset, echo, _character.attr))
       else
         null,
@@ -346,8 +353,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
     }
     widget.onInventoryChanged(
       ResourceInventory(
-        experience: experience ? value : _inventory?.experience,
-        tuners: experience ? _inventory?.tuners : value,
+        experience: experience ? value : int.tryParse(_experience.text),
+        tuners: experience ? int.tryParse(_tuners.text) : value,
       ),
     );
   }
@@ -530,26 +537,19 @@ class _CalculatorPageState extends State<CalculatorPage> {
         .toList();
     final id = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('选择参考声骸 ${index + 1}'),
+      builder: (context) => PickerDialog(
+        title: '选择参考声骸 ${index + 1}',
         content: SizedBox(
           width: 760,
-          child: SingleChildScrollView(
-            child: EchoInventoryView(
-              echoes: echoes,
-              character: _character,
-              preset: _preset,
-              selectedId: _referenceIds[index],
-              onSelect: (echo) => Navigator.pop(context, echo.id),
-            ),
+          child: EchoInventoryView(
+            echoes: echoes,
+            encyclopedia: widget.encyclopedia,
+            character: _character,
+            preset: _preset,
+            selectedId: _referenceIds[index],
+            onSelect: (echo) => Navigator.pop(context, echo.id),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-        ],
       ),
     );
     if (!mounted || id == null || id == _referenceIds[index]) return;
@@ -605,6 +605,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
         EchoSummaryCard(
           key: ValueKey('stop-reference-echo-$index'),
           echo: reference.echo,
+          setNameOverride: widget.encyclopedia?.displaySetName(reference.echo),
           score: reference.rating,
           preset: _preset,
           attr: _character.attr,

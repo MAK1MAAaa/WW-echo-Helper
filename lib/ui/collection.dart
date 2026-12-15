@@ -60,6 +60,11 @@ Library _saveLoadout(Library library, Loadout updated) => library.copyWith(
   ],
 );
 
+// 宽窄布局会改变面板的父节点。同一评分预设下保留已应用的共鸣链和触发项。
+class _PanelKey extends GlobalObjectKey<State<CharacterPanelView>> {
+  const _PanelKey(ScoringPreset super.value);
+}
+
 class CollectionPage extends StatelessWidget {
   const CollectionPage({
     super.key,
@@ -123,101 +128,87 @@ class CollectionPage extends StatelessWidget {
     });
   }
 
-  String? _setName(Echo echo) =>
-      echo.setName ??
-      (echo.setId == null
-          ? encyclopedia.defaultSetName(echo)
-          : encyclopedia.sets[echo.setId]?.name);
-
   Future<void> _pickEchoForSlot(
     BuildContext context, {
     required int index,
     required Echo? current,
-    required List<Echo> choices,
+    required List<String?> slotIds,
     required List<Echo?> equipped,
-    required Map<String, String?> setNames,
     required int remainingCost,
   }) async {
+    final choices = [
+      for (final item in library.echoes)
+        if ((item.id == current?.id || !slotIds.contains(item.id)) &&
+            item.cost <= remainingCost)
+          item,
+    ];
+    final conflictFor = loadoutEffects.sonataConflictLookup(
+      equipped,
+      index,
+      encyclopedia,
+    );
+    final warnings = <SonataSlotConflict, String>{};
     final duplicateWarnings = <String, String>{
       for (final echo in choices)
-        if (loadoutEffects.sonataConflictForCandidate(
-              echo,
-              equipped,
-              index,
-              encyclopedia,
-            )
-            case final conflict?)
-          echo.id: _sonataWarning(conflict),
+        if (conflictFor(echo) case final conflict?)
+          echo.id: warnings.putIfAbsent(
+            conflict,
+            () => _sonataWarning(conflict),
+          ),
     };
     final choice = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('选择槽位 ${index + 1} 声骸'),
+      builder: (context) => PickerDialog(
+        title: '选择槽位 ${index + 1} 声骸',
         content: SizedBox(
           width: 760,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 7,
+          child: EchoInventoryView(
+            header: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: context.colors.fieldColor,
+                border: Border.all(color: context.colors.lineColor),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    size: 15,
+                    color: context.colors.accent,
                   ),
-                  margin: const EdgeInsets.only(bottom: 10),
-                  decoration: BoxDecoration(
-                    color: context.colors.fieldColor,
-                    border: Border.all(color: context.colors.lineColor),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.info_outline,
-                        size: 15,
-                        color: context.colors.accent,
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      '本槽位可用 COST 上限 $remainingCost · 评分基于 ${character.name}（${preset.name}）',
+                      style: TextStyle(
+                        color: context.colors.muted,
+                        fontSize: 12,
                       ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: Text(
-                          '本槽位可用 COST 上限 $remainingCost · 评分基于 ${character.name}（${preset.name}）',
-                          style: TextStyle(
-                            color: context.colors.muted,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-                EchoInventoryView(
-                  echoes: choices,
-                  character: character,
-                  preset: preset,
-                  setNames: setNames,
-                  duplicateWarnings: duplicateWarnings,
-                  initialDescending: true,
-                  heading: '可选声骸',
-                  selectedId: current?.id,
-                  onSelect: (echo) => Navigator.pop(context, echo.id),
-                ),
-              ],
+                ],
+              ),
             ),
+            echoes: choices,
+            character: character,
+            preset: preset,
+            encyclopedia: encyclopedia,
+            duplicateWarnings: duplicateWarnings,
+            initialDescending: true,
+            heading: '可选声骸',
+            selectedId: current?.id,
+            onSelect: (echo) => Navigator.pop(context, echo.id),
           ),
         ),
-        actions: [
-          if (current != null)
-            TextButton(
-              key: const ValueKey('loadout-slot-clear'),
-              onPressed: () => Navigator.pop(context, ''),
-              child: const Text('卸下声骸'),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-        ],
+        extraAction: current != null
+            ? TextButton(
+                key: const ValueKey('loadout-slot-clear'),
+                onPressed: () => Navigator.pop(context, ''),
+                child: const Text('卸下声骸'),
+              )
+            : null,
       ),
     );
     if (!context.mounted || choice == null) return;
@@ -234,8 +225,7 @@ class CollectionPage extends StatelessWidget {
     final weaponType = weapons.characterTypes[character.id];
     final assignedWeapon = weapons.byId[loadout?.weaponId];
     final weapon = assignedWeapon?.type == weaponType ? assignedWeapon : null;
-    final byId = {for (final echo in library.echoes) echo.id: echo};
-    final equipped = slotIds.map((id) => byId[id]).toList();
+    final equipped = slotIds.map(library.echoById).toList();
     final duplicates = loadoutEffects.sonataDuplicates(equipped, encyclopedia);
     final total = scoreLoadout(preset, equipped, character.attr);
     final usedCost = equipped.fold(0, (sum, echo) => sum + (echo?.cost ?? 0));
@@ -254,9 +244,14 @@ class CollectionPage extends StatelessWidget {
       for (final owner in effects)
         if (owner.source == EffectSource.sonata) owner.id: owner,
     };
-    final setNames = {
-      for (final echo in library.echoes) echo.id: _setName(echo),
-    };
+    // 槽位打开时再生成完整候选列表。这里只需知道是否还有能放入空槽的声骸。
+    final freeCost = maxLoadoutCost - usedCost;
+    final canFillEmptySlot =
+        freeCost > 0 &&
+        equipped.contains(null) &&
+        library.echoes.any(
+          (echo) => echo.cost <= freeCost && !slotIds.contains(echo.id),
+        );
     final signatureOwner = weapon == null ? null : _signatureOwner(weapon);
     final weaponButton = OutlinedButton(
       key: const ValueKey('loadout-weapon-picker'),
@@ -318,7 +313,7 @@ class CollectionPage extends StatelessWidget {
         ),
       );
       final bottomCard = CharacterPanelView(
-        key: ValueKey((character.id, preset.file)),
+        key: _PanelKey(preset),
         character: character,
         preset: preset,
         effects: effects,
@@ -352,26 +347,23 @@ class CollectionPage extends StatelessWidget {
         ),
         for (final (index, echo) in equipped.indexed)
           () {
-            final remainingCost = 12 - usedCost + (echo?.cost ?? 0);
+            final remainingCost = freeCost + (echo?.cost ?? 0);
             final conflict = duplicates[index];
             final sonataWarning = conflict == null
                 ? null
                 : _sonataWarning(conflict);
-            final choices = [
-              for (final item in library.echoes)
-                if ((item.id == echo?.id || !slotIds.contains(item.id)) &&
-                    item.cost <= remainingCost)
-                  item,
-            ];
+            final setName = echo == null
+                ? null
+                : encyclopedia.displaySetName(echo);
             return _EchoSlot(
               index: index,
               echo: echo,
               score: total.entries[index],
-              setNames: setNames,
+              setName: setName,
               preset: preset,
               attr: character.attr,
               sonataWarning: sonataWarning,
-              hasChoices: choices.isNotEmpty,
+              hasChoices: echo != null || canFillEmptySlot,
               canEdit: canEdit,
               onPreview: echo == null
                   ? null
@@ -381,7 +373,7 @@ class CollectionPage extends StatelessWidget {
                       slot: index + 1,
                       echo: echo,
                       score: total.entries[index],
-                      setName: setNames[echo.id],
+                      setName: setName,
                       sonataWarning: sonataWarning,
                       effects: [
                         ?echoEffects[echo.id],
@@ -394,9 +386,8 @@ class CollectionPage extends StatelessWidget {
                 context,
                 index: index,
                 current: echo,
-                choices: choices,
+                slotIds: slotIds,
                 equipped: equipped,
-                setNames: setNames,
                 remainingCost: remainingCost,
               ),
               onClear: () =>
@@ -645,9 +636,7 @@ class _LoadoutGrid extends StatelessWidget {
         children: cards,
       ),
     );
-    return maxWidth < minimumWidth
-        ? SingleChildScrollView(scrollDirection: Axis.horizontal, child: grid)
-        : grid;
+    return maxWidth < minimumWidth ? HorizontalScrollArea(child: grid) : grid;
   }
 
   @override
@@ -909,8 +898,8 @@ class _LoadoutTotal extends StatelessWidget {
           const Divider(height: 14),
           _SummaryProgress(
             label: 'COST',
-            valueText: '$usedCost / 12',
-            progress: (usedCost / 12).clamp(0.0, 1.0),
+            valueText: '$usedCost / $maxLoadoutCost',
+            progress: (usedCost / maxLoadoutCost).clamp(0.0, 1.0),
           ),
           const SizedBox(height: 5),
           _SummaryProgress(
@@ -1108,7 +1097,7 @@ class _EchoSlot extends StatelessWidget {
     required this.index,
     required this.echo,
     required this.score,
-    required this.setNames,
+    required this.setName,
     required this.preset,
     required this.attr,
     required this.sonataWarning,
@@ -1122,7 +1111,7 @@ class _EchoSlot extends StatelessWidget {
   final int index;
   final Echo? echo;
   final EchoScore? score;
-  final Map<String, String?> setNames;
+  final String? setName;
   final ScoringPreset preset;
   final String attr;
   final String? sonataWarning;
@@ -1137,7 +1126,6 @@ class _EchoSlot extends StatelessWidget {
     final colors = context.colors;
     final current = echo;
     final rating = score;
-    final setName = setNames[current?.id];
     final buttonStyle = OutlinedButton.styleFrom(
       minimumSize: const Size(0, 34),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -1251,9 +1239,9 @@ class _EchoSlot extends StatelessWidget {
                                   runSpacing: 3,
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    if (setName != null)
+                                    if (setName case final name?)
                                       Text(
-                                        setName,
+                                        name,
                                         style: TextStyle(
                                           color: colors.accent,
                                           fontSize: 11,

@@ -100,7 +100,11 @@ typedef _RestartParameters = (
   double tunerWeight,
   double replacementCost,
 );
-typedef _Restart = ({double probability, double? benefit});
+typedef _Restart = ({
+  double probability,
+  double? benefit,
+  _PolicyOutcome? fresh,
+});
 
 // The fresh attempt depends on the target and setup, not the opened substats.
 // Retain only the latest setup so an ongoing refinement can reuse that work.
@@ -160,7 +164,8 @@ _Tail _addTailMass(List<_TaggedRoll> sortedRolls, int mask, int remaining) {
       if (mask & roll.bit == 0) roll,
   ];
   final raw = Float64List(included.length);
-  final mass = Float64List(included.length);
+  // 第一项和最后一个哨兵分别表示所有档位达标、全部未达标。
+  final mass = Float64List(included.length + 1);
   var tail = 0.0;
   for (var index = included.length - 1; index >= 0; index--) {
     final roll = included[index];
@@ -168,6 +173,7 @@ _Tail _addTailMass(List<_TaggedRoll> sortedRolls, int mask, int remaining) {
     raw[index] = roll.raw;
     mass[index] = math.min(1.0, tail);
   }
+  mass.first = 1;
   return (raw: raw, mass: mass);
 }
 
@@ -196,17 +202,11 @@ _Passes _rawTarget(double maxScore, double target, {required bool strict}) {
       raw < lower ? false : raw > upper || passes(displayScore(raw, maxScore));
 }
 
-double _tailProbability(
-  _Tail options,
-  double raw,
-  _Passes passes, {
-  int? qualifyingLastIndex,
-}) {
+int _tailStart(_Tail options, double raw, _Passes passes) {
   final raws = options.raw;
-  final last = qualifyingLastIndex ?? raws.length - 1;
-  if (last < 0 || !passes(raw + raws[last])) return 0;
-  if (passes(raw + raws.first)) return 1;
-  // The endpoints above establish that an interior boundary exists.
+  final last = raws.length - 1;
+  if (!passes(raw + raws[last])) return raws.length;
+  if (passes(raw + raws.first)) return 0;
   var low = 1;
   var high = last;
   while (low < high) {
@@ -217,23 +217,16 @@ double _tailProbability(
       low = middle + 1;
     }
   }
-  return options.mass[low];
+  return low;
 }
 
-int _lastAffordableRoll(_Tail options, double cost, double benefit) {
-  if (!(cost < benefit)) return -1;
-  var first = 1;
-  var last = options.mass.length;
-  while (first < last) {
-    final middle = (first + last) ~/ 2;
-    if (cost < benefit * options.mass[middle]) {
-      first = middle + 1;
-    } else {
-      last = middle;
-    }
-  }
-  return first - 1;
-}
+typedef _FourthRoll = ({double raw, double probability, _Tail tail});
+
+typedef _FinalPair = ({
+  List<_FourthRoll> options,
+  Uint8List indices,
+  double probability,
+});
 
 class _DrawTree {
   _DrawTree(Map<String, double> weights)
@@ -273,11 +266,42 @@ class _DrawTree {
     );
   }
 
-  _Traversal newTraversal(_Passes passes) {
+  _Traversal newTraversal(_Passes passes, {bool reusePairs = true}) {
     final probabilityCache = List<Map<double, double>?>.filled(
       _maskCount,
       null,
     );
+
+    // 同一门槛下，第四条每个档位对应的末槽达标区间与材料价格无关。
+    final fourthOptions = <int, List<_FourthRoll>>{};
+    final pairs = <int, Map<double, _FinalPair>>{};
+    _FinalPair finalPair(int mask, double raw, _DrawState state) {
+      final cache = pairs[mask] ??= <double, _FinalPair>{};
+      final known = cache[raw];
+      if (known != null) return known;
+      final options = fourthOptions[mask] ??= [
+        for (final index in state.remaining)
+          for (final roll in _rolls[index])
+            (
+              raw: roll.raw,
+              probability: roll.probability,
+              tail: getState(mask | (1 << index)).tail!,
+            ),
+      ];
+      // 末槽最多 9 类 × 8 档，末位额外表示全部不达标。
+      final indices = Uint8List(options.length);
+      double mass = 0;
+      for (var i = 0; i < options.length; i++) {
+        final option = options[i];
+        indices[i] = _tailStart(option.tail, raw + option.raw, passes);
+        mass += option.probability * option.tail.mass[indices[i]];
+      }
+      return cache[raw] = (
+        options: options,
+        indices: indices,
+        probability: math.min(1.0, mass / state.remaining.length),
+      );
+    }
 
     int getOutcome(_DrawState state, double raw) {
       if (state.count == _slots) return passes(raw) ? 1 : -1;
@@ -286,17 +310,20 @@ class _DrawTree {
       final high = raw + state.high;
       final margin = high * _doubleEpsilon * (_slots + 2);
       if (!passes(high + margin)) return -1;
-      if (passes(math.max(0.0, raw + state.low - margin))) return 1;
+      // 所有贡献非负，已经达到的显示分不会因剩余词条而降低。
+      if (passes(math.max(raw, raw + state.low - margin))) return 1;
       return 0;
     }
 
     double probability(int mask, double raw) {
       final state = getState(mask);
       final tail = state.tail;
-      if (tail != null) return _tailProbability(tail, raw, passes);
+      if (tail != null) return tail.mass[_tailStart(tail, raw, passes)];
       final outcome = getOutcome(state, raw);
       if (outcome != 0) return outcome > 0 ? 1 : 0;
 
+      if (reusePairs && state.count == _slots - 2)
+        return finalPair(mask, raw, state).probability;
       final cache = probabilityCache[mask] ??= <double, double>{};
       final known = cache[raw];
       if (known != null) return known;
@@ -318,9 +345,6 @@ class _DrawTree {
         _maskCount,
         null,
       );
-      // At the last slot the decision depends only on its tail probability.
-      // Find the lowest worthwhile probability once for each remaining pool.
-      final lastAffordableRoll = Int16List(_maskCount);
       const abandon = (net: 0.0, success: 0.0);
       final lastCost = netCosts[_slots] - netCosts[_slots - 1];
       late final _Policy decide;
@@ -334,7 +358,10 @@ class _DrawTree {
         final state = knownState ?? getState(mask);
         final tail = state.tail;
         if (tail != null) {
-          return (net: lastCost, success: _tailProbability(tail, raw, passes));
+          return (
+            net: lastCost,
+            success: tail.mass[_tailStart(tail, raw, passes)],
+          );
         }
         final outcome = knownOutcome ?? getOutcome(state, raw);
         final nextCost = netCosts[state.count + 1] - netCosts[state.count];
@@ -345,12 +372,26 @@ class _DrawTree {
 
         double net = 0;
         double success = 0;
-        for (final index in state.remaining) {
-          final nextMask = mask | (1 << index);
-          for (final option in _rolls[index]) {
-            final next = decide(nextMask, raw + option.raw);
-            net += next.net * option.probability;
-            success += next.success * option.probability;
+        if (state.count == _slots - 2) {
+          final pair = finalPair(mask, raw, state);
+          final options = pair.options;
+          final indices = pair.indices;
+          for (var i = 0; i < options.length; i++) {
+            final option = options[i];
+            final lastSuccess = option.tail.mass[indices[i]];
+            if (lastCost < benefit * lastSuccess) {
+              net += lastCost * option.probability;
+              success += lastSuccess * option.probability;
+            }
+          }
+        } else {
+          for (final index in state.remaining) {
+            final nextMask = mask | (1 << index);
+            for (final option in _rolls[index]) {
+              final next = decide(nextMask, raw + option.raw);
+              net += next.net * option.probability;
+              success += next.success * option.probability;
+            }
           }
         }
         return (
@@ -361,21 +402,6 @@ class _DrawTree {
 
       decide = (mask, raw) {
         final state = getState(mask);
-        final tail = state.tail;
-        if (tail != null) {
-          var marker = lastAffordableRoll[mask];
-          if (marker == 0) {
-            marker = _lastAffordableRoll(tail, lastCost, benefit) + 2;
-            lastAffordableRoll[mask] = marker;
-          }
-          final success = _tailProbability(
-            tail,
-            raw,
-            passes,
-            qualifyingLastIndex: marker - 2,
-          );
-          return success == 0 ? abandon : (net: lastCost, success: success);
-        }
         final outcome = getOutcome(state, raw);
         if (outcome < 0) return abandon;
 
@@ -437,23 +463,18 @@ _Restart _findRestart(
       weights.indexed.every((item) => item.$2 == previous.weights[item.$1])) {
     return previous.result;
   }
-  final probability = traversal.probability(0, input.mainRaw);
-  final result = (
-    probability: probability,
-    benefit: probability == 0
-        ? null
-        : _findRestartBenefit(traversal, netCosts, input, probability),
-  );
+  final result = _solveRestart(traversal, netCosts, input);
   _lastRestart = (parameters: parameters, weights: weights, result: result);
   return result;
 }
 
-double _findRestartBenefit(
+_Restart _solveRestart(
   _Traversal traversal,
   List<double> netCosts,
   StopInput input,
-  double probability,
 ) {
+  final probability = traversal.probability(0, input.mainRaw);
+  if (probability == 0) return (probability: 0.0, benefit: null, fresh: null);
   // Failed attempts recover resources. A successful attempt forfeits its refund,
   // adding the same constant to each policy's cost per success. Updating the
   // benefit to the chosen Bellman policy's net / success solves the renewal cost.
@@ -462,7 +483,14 @@ double _findRestartBenefit(
     if (!benefit.isFinite) throw RangeError('新胚子的期望成本超出计算范围');
     final fresh = traversal.policy(benefit, netCosts)(0, input.mainRaw);
     final next = (input.replacementCost + fresh.net) / fresh.success;
-    if ((benefit - next).abs() <= math.max(1.0, benefit) * 1e-11) return next;
+    if ((benefit - next).abs() <= math.max(1.0, benefit) * 1e-11) {
+      // 只在精确收敛时复用本轮策略，容差内的差异也可能改变临界决策。
+      return (
+        probability: probability,
+        benefit: next,
+        fresh: benefit == next ? fresh : null,
+      );
+    }
     benefit = next;
   }
   throw StateError('止损模型未能收敛');
@@ -490,6 +518,9 @@ _Draw _prepareDraw(
     final bit = 1 << index;
     if ((mask & bit) != 0) throw RangeError('重复副词条 ${prop.stat}');
     _checkNumber(prop.value, '${prop.stat}数值');
+    if (!substatRolls[prop.stat]!.any((tier) => tier.value == prop.value)) {
+      throw RangeError('${prop.stat}数值不在有效档位内');
+    }
     mask |= bit;
     raw += _contribution(weights[prop.stat] ?? 0, prop.value);
   }
@@ -519,7 +550,10 @@ List<double> compareCompletion({
   return [
     for (final benchmark in benchmarkScores)
       draw.tree
-          .newTraversal(_rawTarget(maxScore, benchmark, strict: true))
+          .newTraversal(
+            _rawTarget(maxScore, benchmark, strict: true),
+            reusePairs: false,
+          )
           .probability(draw.mask, draw.raw),
   ];
 }
@@ -589,19 +623,25 @@ StopResult analyzeStop(StopInput input) {
     _rawTarget(input.maxScore, target, strict: input.strictTarget),
   );
 
-  double refund(int level, int count) =>
-      experienceLevels[level] * _experienceRefund * experienceWeight +
+  double refund(int experience, int count) =>
+      experience * _experienceRefund * experienceWeight +
       count * _tunersPerSlot * _tunerRefund * tunerWeight;
 
   // Experience follows the enhancement level, while tuners follow revealed substats.
-  List<double> netCostsAt(int minLevel) =>
-      List.generate(experienceLevels.length, (count) {
-        final level = math.max(minLevel, count);
-        final cost =
-            experienceLevels[level] * experienceWeight +
-            count * _tunersPerSlot * tunerWeight;
-        return cost - refund(level, count);
-      }, growable: false);
+  List<double> netCostsAt(int minLevel) => List.generate(
+    experienceLevels.length,
+    (count) {
+      // 先减去预强化已经投入的经验，避免极大权重吞掉同级的调谐成本。
+      final experience = math.max(
+        0,
+        experienceLevels[count] - experienceLevels[minLevel],
+      );
+      final cost =
+          experience * experienceWeight + count * _tunersPerSlot * tunerWeight;
+      return cost - refund(experience, count);
+    },
+    growable: false,
+  );
 
   final freshNetCosts = netCostsAt(0);
   final restart = _findRestart(traversal, freshNetCosts, input);
@@ -615,16 +655,21 @@ StopResult analyzeStop(StopInput input) {
   final currentNetCosts = enhancedStage == stage
       ? freshNetCosts
       : netCostsAt(enhancedStage);
-  final continuation = traversal.policy(benefit, currentNetCosts)(
-    draw.mask,
-    draw.raw,
+  final continuation =
+      (enhancedStage == 0 ? restart.fresh : null) ??
+      traversal.policy(benefit, currentNetCosts)(draw.mask, draw.raw);
+  final fullRefund = refund(experienceLevels.last, _slots);
+  final remainingRefund = refund(
+    experienceLevels.last - experienceLevels[enhancedStage],
+    _slots - stage,
   );
-  final difference = continuation.net - benefit * continuation.success;
-
-  final restartCost = benefit + refund(_slots, _slots);
-  final stopCost = restartCost - refund(enhancedStage, stage);
+  // Charge the restart benefit only on failure. Subtracting two full costs
+  // loses the remaining material cost when replacement is very expensive.
+  final continueCost =
+      continuation.net + (1 - continuation.success) * benefit + remainingRefund;
   final starting = stage == 0 && enhancedStage == 0 && replacementCost == 0;
-  final shouldContinue = starting || difference < 0;
+  final shouldContinue =
+      starting || continuation.net < benefit * continuation.success;
   return result(
     shouldContinue ? 'continue' : 'stop',
     starting
@@ -633,8 +678,8 @@ StopResult analyzeStop(StopInput input) {
         ? 'continue-cheaper'
         : 'replace-cheaper',
     probability: probability,
-    restartCost: restartCost,
-    continueCost: stopCost + difference,
-    stopCost: stopCost,
+    restartCost: benefit + fullRefund,
+    continueCost: continueCost,
+    stopCost: benefit + remainingRefund,
   );
 }

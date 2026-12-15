@@ -36,8 +36,9 @@ class EchoSummaryCard extends StatelessWidget {
   void _showDetails(BuildContext context) {
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(echoTitle(echo)),
+      builder: (context) => PickerDialog(
+        title: echoTitle(echo),
+        closeLabel: '关闭',
         content: SizedBox(
           width: 320,
           child: SingleChildScrollView(
@@ -52,12 +53,6 @@ class EchoSummaryCard extends StatelessWidget {
             ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('关闭'),
-          ),
-        ],
       ),
     );
   }
@@ -119,18 +114,11 @@ class EchoSummaryCard extends StatelessWidget {
       ],
     );
     return Tooltip(
-      textStyle: TextStyle(
-        color: context.colors.primaryText,
-        fontSize: 12,
-        height: 1.4,
-      ),
       richMessage: WidgetSpan(
         child: DefaultTextStyle(
-          style: TextStyle(
-            color: context.colors.primaryText,
-            fontSize: 12,
-            height: 1.4,
-          ),
+          style:
+              TooltipTheme.of(context).textStyle ??
+              DefaultTextStyle.of(context).style,
           child: SizedBox(
             width: 232,
             child: Column(
@@ -139,6 +127,8 @@ class EchoSummaryCard extends StatelessWidget {
               children: [
                 Text(
                   echoTitle(echo),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: context.colors.primaryText,
                     fontWeight: FontWeight.w700,
@@ -293,8 +283,9 @@ Future<void> showEchoPreview(
   String? sonataWarning,
 }) => showDialog<void>(
   context: context,
-  builder: (context) => AlertDialog(
-    title: Text('$characterName · 声骸预览'),
+  builder: (context) => PickerDialog(
+    title: '$characterName · 声骸预览',
+    closeLabel: '关闭',
     content: SizedBox(
       width: 370,
       child: SingleChildScrollView(
@@ -347,12 +338,6 @@ Future<void> showEchoPreview(
         ),
       ),
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('关闭'),
-      ),
-    ],
   ),
 );
 

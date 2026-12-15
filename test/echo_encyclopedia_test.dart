@@ -44,6 +44,29 @@ void main() {
     expect(encyclopedia.defaultSetName(_savedEcho('自定义名称')), isNull);
   });
 
+  test('套装重名时保留旧档显示名，只有明确且可装备的 ID 参与计算', () {
+    final encyclopedia = EchoEncyclopedia.fromJson({
+      'sets': [
+        for (final id in ['1', '2', '3']) {'id': id, 'name': '同名套装'},
+        {'id': '4', 'name': '另一套装'},
+      ],
+      'echoes': [
+        {
+          'id': '10',
+          'name': '样例',
+          'cost': 4,
+          'setIds': ['1', '4'],
+        },
+      ],
+    });
+    final ambiguous = _savedEcho('样例', setName: '同名套装');
+    expect(encyclopedia.displaySetName(ambiguous), '同名套装');
+    expect(encyclopedia.setOf(ambiguous), isNull);
+    expect(encyclopedia.setOf(_savedEcho('样例', setId: '1'))?.id, '1');
+    expect(encyclopedia.setOf(_savedEcho('样例', setId: '2')), isNull);
+    expect(encyclopedia.setOf(_savedEcho('样例', setName: '另一套装'))?.id, '4');
+  });
+
   test('旧档同名同 COST 有歧义时只接受图鉴 ID，其他 COST 独立匹配', () {
     final encyclopedia = EchoEncyclopedia.fromJson({
       'sets': [
@@ -81,7 +104,13 @@ void main() {
   });
 }
 
-Echo _savedEcho(String name, {int cost = 4, String? catalogId}) => Echo(
+Echo _savedEcho(
+  String name, {
+  int cost = 4,
+  String? catalogId,
+  String? setId,
+  String? setName,
+}) => Echo(
   id: 'saved-echo',
   name: name,
   cost: cost,
@@ -90,4 +119,6 @@ Echo _savedEcho(String name, {int cost = 4, String? catalogId}) => Echo(
   secondaryValue: 0,
   sub: const [],
   catalogId: catalogId,
+  setId: setId,
+  setName: setName,
 );
