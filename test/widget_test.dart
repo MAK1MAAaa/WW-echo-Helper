@@ -13,6 +13,7 @@ import 'package:ww_echo_helper/data/library_store.dart';
 import 'package:ww_echo_helper/data/library_write_queue.dart';
 import 'package:ww_echo_helper/domain/character_stats.dart';
 import 'package:ww_echo_helper/domain/loadout_effects.dart';
+import 'package:ww_echo_helper/domain/resource_preference.dart';
 import 'package:ww_echo_helper/domain/scoring.dart';
 import 'package:ww_echo_helper/domain/weapon_catalog.dart';
 import 'package:ww_echo_helper/main.dart';
@@ -762,6 +763,139 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  Finder stockField(String label) => find.descendant(
+    of: find.widgetWithText(FieldLabel, label),
+    matching: find.byType(TextField),
+  );
+
+  testWidgets('密音筒按数量合计，切换页面、导出和重启后保留各档数量', (tester) async {
+    final store = _TestStore(catalog, Library(resourceMode: 'auto'));
+    await openWithStore(tester, store);
+    expect(find.text('剩余声骸经验'), findsNothing);
+    const inputs = {
+      '特级密音筒': '2',
+      '高级密音筒': '3',
+      '中级密音筒': '1',
+      '初级密音筒': '2',
+      '剩余调谐器': '15',
+    };
+    for (final entry in inputs.entries) {
+      await tester.enterText(stockField(entry.key), entry.value);
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('18,000'), findsOneWidget);
+    expect(store.saved.resourceInventory?.experience, 18000);
+    final automatic = find.widgetWithText(FieldLabel, '自动判断');
+    expect(
+      find.descendant(of: automatic, matching: find.text('均衡')),
+      findsOneWidget,
+    );
+    await tester.enterText(stockField('初级密音筒'), '1');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: automatic, matching: find.text('偏缺经验')),
+      findsOneWidget,
+    );
+    await tester.enterText(stockField('初级密音筒'), '2');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '角色配装'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '导出 JSON'));
+    await tester.pumpAndSettle();
+    store.saved = Library.parse(store.exported!.serialize(), catalog);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await openWithStore(tester, store);
+    for (final entry in inputs.entries) {
+      expect(
+        tester.widget<TextField>(stockField(entry.key)).controller!.text,
+        entry.value,
+      );
+    }
+    expect(find.text('18,000'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('部分录入密音筒即可计算材料缺口，空白、零和无效数量分开处理', (tester) async {
+    final store = _TestStore(catalog, Library(resourceMode: 'auto'));
+    await openWithStore(tester, store);
+    final advanced = stockField('高级密音筒');
+    final apply = find.byKey(const ValueKey('apply-stop-calculation'));
+    await tester.enterText(stockField('剩余调谐器'), '10');
+    await tester.pumpAndSettle();
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.text('请填写密音筒数量'), findsOneWidget);
+    await tester.enterText(advanced, '2');
+    await tester.pumpAndSettle();
+    expect(store.saved.resourceInventory?.experience, 4000);
+    for (final bad in ['-1', '1.5', '9999999999999999']) {
+      await tester.enterText(advanced, bad);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(advanced).controller!.text, '2');
+    }
+    await tester.ensureVisible(apply);
+    await tester.runAsync(() => tester.tap(apply));
+    final missing = find.textContaining('下一条还缺 400 经验');
+    for (var i = 0; i < 100 && missing.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(missing, findsOneWidget);
+    await tester.enterText(advanced, '0');
+    await tester.pumpAndSettle();
+    expect(missing, findsNothing);
+    expect(store.saved.resourceInventory?.experience, 0);
+    await tester.enterText(advanced, '');
+    await tester.pumpAndSettle();
+    expect(store.saved.resourceInventory?.experience, isNull);
+    expect(store.saved.resourceInventory?.tuners, 10);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('导入相同总经验的另一组密音筒后，窄屏仍能核对和修改各档数量', (tester) async {
+    final store = _TestStore(
+      catalog,
+      Library(
+        resourceMode: 'auto',
+        resourceInventory: ResourceInventory.fromTubes(
+          tubes: {EchoTube.premium: 1},
+          tuners: 10,
+        ),
+      ),
+    );
+    await openWithStore(tester, store);
+    store.incoming = Library(
+      resourceInventory: ResourceInventory.fromTubes(
+        tubes: {EchoTube.advanced: 2, EchoTube.medium: 1},
+        tuners: 10,
+      ),
+    ).serialize();
+    await tester.tap(find.widgetWithText(OutlinedButton, '导入 JSON'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('合并导入'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(stockField('特级密音筒')).controller!.text,
+      isEmpty,
+    );
+    expect(tester.widget<TextField>(stockField('高级密音筒')).controller!.text, '2');
+    expect(find.text('5,000'), findsOneWidget);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    await tester.pumpAndSettle();
+    final last = stockField('初级密音筒');
+    await tester.ensureVisible(last);
+    await tester.enterText(last, '1');
+    await tester.pumpAndSettle();
+    expect(find.text('5,500'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('背包余量立即写入失败时恢复输入和自动判断，之后仍可保存', (tester) async {
     final store = _TestStore(
       catalog,
@@ -775,9 +909,11 @@ void main() {
     );
     await openWithStore(tester, store);
     store.beforeSave = () async => throw const FormatException('模拟写入失败');
-    await tester.enterText(find.widgetWithText(TextField, '120000'), '900');
+    final basic = stockField('初级密音筒');
+    await tester.enterText(basic, '9');
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextField, '120000'), findsOneWidget);
+    expect(tester.widget<TextField>(basic).controller!.text, isEmpty);
+    expect(find.text('120,000'), findsOneWidget);
     expect(find.textContaining('模拟写入失败'), findsOneWidget);
     expect(store.saved.resourceInventory?.experience, 120000);
     store.beforeSave = null;
@@ -785,6 +921,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.saved.resourceInventory?.experience, 120000);
     expect(store.saved.resourceInventory?.tuners, 101);
+    await tester.enterText(basic, '9');
+    await tester.pumpAndSettle();
+    expect(store.saved.resourceInventory?.experience, 4500);
+    expect(store.saved.resourceInventory?.tuners, 101);
+    expect(find.text('原有经验'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -817,7 +958,7 @@ void main() {
       tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '自动')).selected,
       isTrue,
     );
-    expect(find.text('120000'), findsOneWidget);
+    expect(find.text('120,000'), findsOneWidget);
     expect(find.text('80'), findsOneWidget);
     expect(find.text('自动判断'), findsOneWidget);
 

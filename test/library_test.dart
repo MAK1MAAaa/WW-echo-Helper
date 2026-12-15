@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ww_echo_helper/data/library.dart';
+import 'package:ww_echo_helper/domain/resource_preference.dart';
 import 'package:ww_echo_helper/domain/scoring.dart';
 
 Map<String, Object?> echo(
@@ -569,6 +570,77 @@ void main() {
       expect(
         Library.parse(withMode.serialize(), catalog).toJson(),
         withMode.toJson(),
+      );
+    }
+  });
+
+  test('密音筒库存保留稀疏明细、零值和供旧版读取的经验总量', () {
+    final tubes = {EchoTube.advanced: 3, EchoTube.basic: 0};
+    final inventory = ResourceInventory.fromTubes(tubes: tubes, tuners: 5);
+    tubes.clear();
+    expect(() => inventory.tubes.clear(), throwsUnsupportedError);
+    final library = Library(resourceInventory: inventory);
+    final saved = Library.parse(library.validatedJson(catalog), catalog);
+    expect(saved.resourceInventory?.toJson(), {
+      'experience': 6000,
+      'tuners': 5,
+      'tubes': {'advanced': 3, 'basic': 0},
+    });
+    expect(saved.resourceInventory?.tubes, inventory.tubes);
+    expect(ResourceInventory.fromTubes(tubes: {}, tuners: 0).toJson(), {
+      'experience': null,
+      'tuners': 0,
+    });
+  });
+
+  test('旧库存不反推密音筒，合并时整份替换，缺失库存则保留', () {
+    final old = parse(
+      backup(
+        settings: {
+          'resourceInventory': {'experience': 12345, 'tuners': 10},
+        },
+      ),
+    );
+    final current = Library(
+      resourceInventory: ResourceInventory.fromTubes(
+        tubes: {EchoTube.premium: 2},
+        tuners: null,
+      ),
+    );
+    expect(old.resourceInventory?.tubes, isEmpty);
+    expect(current.merge(old, catalog).resourceInventory?.toJson(), {
+      'experience': 12345,
+      'tuners': 10,
+    });
+    expect(old.merge(current, catalog).toJson(), current.toJson());
+    expect(current.merge(Library(), catalog).toJson(), current.toJson());
+  });
+
+  test('拒绝密音筒明细损坏、合计溢出或与经验不一致的备份', () {
+    for (final tubes in [
+      null,
+      [],
+      {'other': 1},
+      {'premium': null},
+      {'premium': -1},
+      {'premium': '1'},
+      {'premium': 1.5},
+      {'premium': maxInventoryQuantity},
+      {'basic': 1},
+    ]) {
+      expect(
+        () => parse(
+          backup(
+            settings: {
+              'resourceInventory': {
+                'experience': 5000,
+                'tuners': 0,
+                'tubes': tubes,
+              },
+            },
+          ),
+        ),
+        throwsA(formatError('背包')),
       );
     }
   });

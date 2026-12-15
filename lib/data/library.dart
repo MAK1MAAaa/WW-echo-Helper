@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import '../domain/echo_rolls.dart';
 import '../domain/resource_preference.dart'
-    show maxInventoryQuantity, resourceChoices;
+    show EchoTube, maxInventoryQuantity, resourceChoices, tubeExperience;
 import '../domain/scoring.dart';
 
 const maxLibraryBytes = 2 * 1024 * 1024;
@@ -13,12 +13,29 @@ class LibraryChangedException extends FormatException {
 }
 
 class ResourceInventory {
-  const ResourceInventory({required this.experience, required this.tuners});
+  const ResourceInventory({required this.experience, required this.tuners})
+    : tubes = const {};
+
+  ResourceInventory.fromTubes({
+    required Map<EchoTube, int> tubes,
+    required this.tuners,
+  }) : tubes = Map.unmodifiable(tubes),
+       experience = tubeExperience(tubes) {
+    if (tuners != null && (tuners! < 0 || tuners! > maxInventoryQuantity)) {
+      throw const FormatException('背包调谐器数量超出范围');
+    }
+  }
 
   final int? experience;
   final int? tuners;
+  final Map<EchoTube, int> tubes;
 
-  Map<String, Object?> toJson() => {'experience': experience, 'tuners': tuners};
+  Map<String, Object?> toJson() => {
+    'experience': experience,
+    'tuners': tuners,
+    if (tubes.isNotEmpty)
+      'tubes': {for (final entry in tubes.entries) entry.key.name: entry.value},
+  };
 }
 
 class Loadout {
@@ -342,15 +359,35 @@ ResourceInventory _parseInventory(Object? raw) {
         count < 0 ||
         count > maxInventoryQuantity ||
         count != count.truncate()) {
-      throw const FormatException('背包经验和调谐器数量必须为非负安全整数或空值');
+      throw const FormatException('背包资源数量必须为非负安全整数或空值');
     }
     return count.toInt();
   }
 
-  return ResourceInventory(
-    experience: parseCount(raw['experience']),
-    tuners: parseCount(raw['tuners']),
-  );
+  final experience = parseCount(raw['experience']);
+  final tuners = parseCount(raw['tuners']);
+  if (!raw.containsKey('tubes')) {
+    return ResourceInventory(experience: experience, tuners: tuners);
+  }
+  final counts = raw['tubes'];
+  if (counts is! Map<String, Object?>) {
+    throw const FormatException('背包密音筒明细格式无效');
+  }
+  final tubes = <EchoTube, int>{};
+  final byName = EchoTube.values.asNameMap();
+  for (final entry in counts.entries) {
+    final tube = byName[entry.key];
+    final count = parseCount(entry.value);
+    if (tube == null || count == null) {
+      throw const FormatException('背包密音筒类型或数量无效');
+    }
+    tubes[tube] = count;
+  }
+  final inventory = ResourceInventory.fromTubes(tubes: tubes, tuners: tuners);
+  if (inventory.experience != experience) {
+    throw const FormatException('背包经验与密音筒数量不一致');
+  }
+  return inventory;
 }
 
 // 备份内的名称与 ID 可能包含换行或长文本，错误提示只显示可辨认的前缀。

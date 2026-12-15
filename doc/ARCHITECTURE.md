@@ -60,7 +60,7 @@ flowchart LR
 | `echoes[]` | `id` 必须唯一。每件声骸使用合法的 COST 和主词条类型。第一和第二主词条数值均为非负有限数，并且不超过各自满级值。副词条最多五条、类型不重复且必须命中档位表。`catalogId`、`setId`、`setName` 为可选元数据。 |
 | `loadouts[]` | `characterId` 与 `presetFile` 的组合唯一，必须在当前权重中存在。`slots` 恰有五项，空槽为 `null`。有值的槽位引用档案中不同的声骸 ID，合计 COST 最多 12。`weaponId` 可选，未知武器 ID 也可随档案保留。 |
 | `resourceMode` | 可选。有效值为 `auto`、`experience`、`balanced`、`tuners`。未指定时界面使用「均衡」，导出快照亦补为 `balanced`。 |
-| `resourceInventory` | 可选。提供时须包含 `experience` 与 `tuners`，每项是非负安全整数或 `null`，有效上界为 `2^53 - 1`。 |
+| `resourceInventory` | 可选。须包含 `experience` 与 `tuners`，各为非负安全整数或 `null`。可选的 `tubes` 对象按 `premium`、`advanced`、`medium`、`basic` 记录各档密音筒数量，只保存已填档位。提供明细时，`experience` 必须等于按数量折算的合计。数量和总经验上限均为 `2^53 - 1`。 |
 
 从打开文件选择器到导入完成，暂停当前窗口中的其他档案修改。合并前分别校验两份档案，再按声骸 ID 与角色预设组合覆盖同键记录。`resourceMode` 和 `resourceInventory` 分别覆盖，其中库存对象整体替换，来档缺少的顶层资源字段沿用本地值。合并后的全量数据重新校验，包含声骸更新后影响既有配装的 COST 变化。替换以导入档为完整档案。删除仓库声骸时移除所有引用，配装仅剩武器时仍保留。图鉴元数据与武器 ID 支持保留暂时未知的条目，校验与可装备性分别处理。[档案合并](../lib/data/library.dart) · [删除与导入](../lib/main.dart) · [配装状态](../lib/ui/collection.dart)
 
@@ -90,6 +90,7 @@ flowchart LR
 
 - 计算条件为已开副词条、已强化阶段、满级主词条贡献、当前权重及目标。剩余词条类型等概率无放回抽取，条件档位概率按每类的公布数值归一化。概率以最终开启五条为准。手动目标使用显示分 `>=`，参考使用严格 `>`。两个参考的「超过任意一件」取较低分，「同时超过两件」取较高分。[库洛韩服概率公告第 3–10 页](https://sdk-prod-cdn-aws.kurogame-service.com/pro/agreement/common/language_ko/product_info.pdf) · [档位表](../lib/domain/echo_rolls.dart) · [止损模型](../lib/domain/stop_model.dart) · [参考入口](../lib/ui/calculator.dart)
 - 期望成本模型比较继续调谐与回收后换同 COST、同主词条新胚子。强化阶段与已开词条数分别影响经验和调谐器，当前回收按 75% 经验和 30% 调谐器估算。状态递推选择更低的期望成本，新胚子的重试成本通过迭代求解。最高可能分未达门槛时直接给出止损结论。[成本与状态递推](../lib/domain/stop_model.dart)
+- 特级、高级、中级、初级密音筒分别提供 5,000、2,000、1,000、500 点经验。填入任一档后，未填档按零计算。全部清空表示经验未知，显式填零表示库存为零。无明细的旧档保留经验总数，首次填写数量时替换总数，单独修改调谐器不会清除旧经验。[密音筒资料](https://wuthering.gg/zh-Hans/items/development-materials)
 - 自动资源档以 `调谐器数 × 1,200` 与背包经验比较。相等时均衡，缺任一输入时提示补齐。经验权重为 1，三档调谐器权重依次为 600、1,200、2,400。自动档建议继续但材料无法开下一条时，页面提示暂缓并列出缺口。[资源偏好](../lib/domain/resource_preference.dart) · [结果展示](../lib/ui/calculator.dart)
 - 当前评分随编辑更新，概率和建议只在点击「应用计算」后计算。桌面用 `compute` 执行分析，浏览器先绘制忙碌态再计算，计算仍占用浏览器主事件循环。输入修订号防止旧结果覆盖新输入。模型用已出类型的位掩码、分数上下界与末槽累计分布减少遍历，在显示分临界点保持原判定。同一次分析可复用第四条各档位对应的末槽达标门槛，累加顺序保持不变。最近一次新胚子成本按完整计算条件缓存。只有迭代值精确收敛时才复用未强化状态的策略。[分析入口](../lib/ui/calculator.dart) · [计算实现](../lib/domain/stop_model.dart)
 
